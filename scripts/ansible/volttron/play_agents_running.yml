@@ -1,0 +1,16 @@
+---
+- hosts: localhost
+  vars:
+    - volttron_home: "~/.volttron"
+    - volttron_root: "~/git/volttron"
+  tasks:
+    - name: Listener is Running
+      volttron_agent:
+        volttron_root: "{{volttron_root}}"
+        volttron_home: "{{volttron_home}}"
+        source: "example/listener"
+        identity: "listener1"
+        tag: "listeners"
+        config:
+          message: "hello world"
+          log-level: "DEBUG"
