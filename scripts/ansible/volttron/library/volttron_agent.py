@@ -1,29 +1,49 @@
-#!/usr/bin/python
+#!/usr/bin/env python
 
 import json
 import os
+import sys
 import requests
 from collections import namedtuple
 
-VolttronContext = namedtuple('VolttronContext', ['ctrl', 'pkg', 'volttron'])
+VolttronContext = namedtuple('VolttronContext',
+                             ['ctrl', 'pkg', 'volttron', 'wheelhouse',
+                              'keystores', 'source', 'tag', 'config',
+                              'identity', 'upgrade', 'connection'])
 
 
-def is_agent_present(context, params):
-    from volttron.platform import get_address
-    from volttron.platform.keystore import KeyStore
-    from volttron.platform.vip.connection import Connection
+def is_agent_present(context):
 
-    ks_file = os.path.join()
-    conn = Connection(address=get_address(), peer='control',
-                      identity='ansible')
-    pass
+    conn = context.connection
+    assert conn
+
+    agent_list = conn.call('list_agents')
+    is_installed = False
+    uuid = None
+    for agent_uuid in agent_list:
+        if context.identity == conn.call('agent_vip_identity',
+                                         agent_uuid['uuid']):
+            uuid = agent_uuid['uuid']
+            is_installed = True
+            break
+
+    return is_installed, uuid
 
 
 def check_install_agent(params):
     is_error, has_changed, context = build_context(params)
 
+    assert context.connection
     if is_error:
+        context.connection.kill()
         return is_error, has_changed, context
+
+    is_present, original_uuid = is_agent_present(context)
+
+    # Only exit if the agent is installed and we don't want to upgrade.
+    if is_present and not context.upgrade:
+        context.connection.kill()
+        return False, False, {'result': 'Agent already present!'}
 
     from tempfile import NamedTemporaryFile
     config_file = NamedTemporaryFile()
@@ -31,7 +51,25 @@ def check_install_agent(params):
     with open(config_file.name, 'w+b') as fout:
         json.dump(params.get('config'), fout)
 
-    return False, False, dict(weare='golden')
+    from volttron.platform.packaging import create_package
+    pkg = create_package(context.source, context.wheelhouse, context.identity)
+    is_error = not os.path.exists(pkg)
+
+    results = {}
+    has_changed = False
+    if not is_error:
+        conn = context.connection
+        if is_present:
+            agent_uuid = conn.call('upgrade_agent', original_uuid, pkg,
+                                   context.tag)
+        else:
+            agent_uuid = conn.call('install_agent_local', filename=pkg,
+                                   vip_identity=context.identity)
+        results['agent_uuid'] = agent_uuid
+        results['package'] = pkg
+        has_changed = True
+
+    return is_error, has_changed, dict(context=results)
 
 
 def validate_params(params):
@@ -67,7 +105,23 @@ def validate_params(params):
                 "volttron_root doesn't contain correct structure {}"
                 .format(platform_path))
 
+    source = _get_abs_source(vroot, params.get('source'))
+
+    if not os.path.exists(source):
+        problems.append('Invalid source directory {}'
+                        .format(source))
+
+    if not os.path.exists(os.path.join(source, 'setup.py')):
+        problems.append('setup.py file required in {}'
+                        .format(source))
+
     return bool(problems), problems
+
+
+def _get_abs_source(volttron_root, source):
+    if not os.path.isabs(source):
+        source = os.path.join(volttron_root, source)
+    return source
 
 
 def build_context(params):
@@ -86,23 +140,33 @@ def build_context(params):
     ctrl = os.path.join(bindir, 'volttron-ctl')
     pkg = os.path.join(bindir, 'volttron-pkg')
     volttron = os.path.join(bindir, 'volttron')
+    wheelhouse = os.path.join(vhome, 'packaged')
+    keystores = os.path.join(vhome, 'keystores')
+    source = _get_abs_source(vroot, params.get('source'))
 
-    context = VolttronContext(ctrl, pkg, volttron)
+    context = VolttronContext(ctrl, pkg, volttron, wheelhouse=wheelhouse,
+                              keystores=keystores, source=source,
+                              identity=params.get('identity'),
+                              config=params.get('config'),
+                              tag=params.get('tag'),
+                              upgrade=params.get('upgrade'),
+                              connection=None)
 
     is_error = False
 
-    # All of the arguments must exist for the context to be valid.
-    for x in context.__dict__.values():
-        if not os.path.exists(x):
-            is_error = False
+    for x in context.__dict__:
+        if x in ('ctrl', 'pkg', 'volttron', 'keystores', 'source'):
+            if not os.path.exists(context.__dict__.get(x)):
+                is_error = True
+                break
 
     is_changed = False
 
     # Only modify the path and environment if we are valid.
     if not is_error:
-        has_path = vroot in os.environ['PATH'].split(':')
+        has_path = vroot in sys.path
         if not has_path:
-            os.environ['PATH'] = vroot + ':'+os.environ['PATH']
+            sys.path.insert(1, vroot)
             is_changed = True
 
         orig_vhome = os.environ.get('VOLTTRON_HOME', None)
@@ -114,6 +178,36 @@ def build_context(params):
             if orig_vhome != params.get('volttron_home'):
                 os.environ['VOLTTRON_HOME'] = params.get('volttron_home')
                 is_changed = True
+
+        from volttron.platform import get_address, get_home
+        from volttron.platform.keystore import KeyStore
+        from volttron.platform.vip.agent import Agent
+        from volttron.platform.vip.agent.utils import build_connection
+        from volttron.platform.auth import AuthFile, AuthEntry
+        import gevent
+
+        assert os.environ['VOLTTRON_HOME']
+
+        store_path = os.path.join(get_home(), 'keystores', 'ansible')
+        if not os.path.exists(store_path):
+            os.makedirs(store_path)
+
+        store_path = os.path.join(store_path, 'keystore.json')
+
+        pks = KeyStore()
+        assert pks.public
+
+        ks = KeyStore(store_path)
+        entry = AuthEntry(credentials=ks.public, user_id='ansible',
+                          comments="Added for use with ansible.")
+        authfile = AuthFile()
+        authfile.add(entry)
+
+        conn = build_connection(identity='ansible', address=get_address(),
+                                peer='control', publickey=ks.public,
+                                secretkey=ks.secret,
+                                serverkey=pks.public)
+        context = context._replace(connection=conn)
 
     return is_error, is_changed, context
 
@@ -142,12 +236,6 @@ def main():
         #     "type": 'str'
         # },
     }
-
-    # choice_map = {
-    #     "present": github_repo_present,
-    #     "absent": github_repo_absent,
-    #     'echo': github_echo
-    # }
 
     module = AnsibleModule(argument_spec=fields)
 
