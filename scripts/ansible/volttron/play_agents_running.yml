@@ -8,8 +8,9 @@
       volttron_agent:
         volttron_root: "{{volttron_root}}"
         volttron_home: "{{volttron_home}}"
-        source: "example/listener"
+        source: "examples/ListenerAgent"
         identity: "listener1"
+        upgrade: true
         tag: "listeners"
         config:
           message: "hello world"
