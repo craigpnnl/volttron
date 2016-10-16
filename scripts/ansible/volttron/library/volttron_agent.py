@@ -9,14 +9,73 @@ VolttronContext = namedtuple('VolttronContext', ['ctrl', 'pkg', 'volttron'])
 
 
 def is_agent_present(context, params):
+    from volttron.platform import get_address
+    from volttron.platform.keystore import KeyStore
+    from volttron.platform.vip.connection import Connection
+
+    ks_file = os.path.join()
+    conn = Connection(address=get_address(), peer='control',
+                      identity='ansible')
     pass
+
+
+def check_install_agent(params):
+    is_error, has_changed, context = build_context(params)
+
+    if is_error:
+        return is_error, has_changed, context
+
+    from tempfile import NamedTemporaryFile
+    config_file = NamedTemporaryFile()
+
+    with open(config_file.name, 'w+b') as fout:
+        json.dump(params.get('config'), fout)
+
+    return False, False, dict(weare='golden')
+
+
+def validate_params(params):
+    """
+    Validates the params of the module that are passed.  The following must
+    be valid
+
+    - The config object must be a json serializable dictionary.
+    - The volttron_home parameter must exist.
+    - The volttron_root must exist.
+    - The volttron_root must contain a volttron/platform subdirectory.
+
+    :param params:
+    :return:
+    """
+    problems = []
+    try:
+        cfg_json = json.dumps(params.get('config'))
+    except:
+        problems.append("Invalid config (must be parsable json)")
+
+    if not os.path.exists(params.get('volttron_home')):
+        problems.append("volttron_home must exist!")
+
+    vroot = os.path.expanduser(params.get('volttron_root'))
+
+    if not os.path.exists(vroot):
+        problems.append("volttron_root must exist (%s)!" % vroot)
+    else:
+        platform_path = os.path.join(vroot, 'volttron', 'platform')
+        if not os.path.exists(platform_path):
+            problems.append(
+                "volttron_root doesn't contain correct structure {}"
+                .format(platform_path))
+
+    return bool(problems), problems
 
 
 def build_context(params):
     """
     Builds a `pyclass:VolttronContext` object from the passed module parameters.
 
-    The function validates the passed parameters
+    The function validates the passed parameters.  The os.environ is modified
+    with the addition of VOLTTRON_HOME that is passed as one of the parameters.
 
     :param params:
     :return:
@@ -30,23 +89,43 @@ def build_context(params):
 
     context = VolttronContext(ctrl, pkg, volttron)
 
-    is_valid = True
+    is_error = False
 
     # All of the arguments must exist for the context to be valid.
     for x in context.__dict__.values():
         if not os.path.exists(x):
-            is_valid = False
+            is_error = False
 
-    return is_valid, context
+    is_changed = False
+
+    # Only modify the path and environment if we are valid.
+    if not is_error:
+        has_path = vroot in os.environ['PATH'].split(':')
+        if not has_path:
+            os.environ['PATH'] = vroot + ':'+os.environ['PATH']
+            is_changed = True
+
+        orig_vhome = os.environ.get('VOLTTRON_HOME', None)
+
+        if orig_vhome is None:
+            os.environ['VOLTTRON_HOME'] = params.get('volttron_home')
+            is_changed = True
+        else:
+            if orig_vhome != params.get('volttron_home'):
+                os.environ['VOLTTRON_HOME'] = params.get('volttron_home')
+                is_changed = True
+
+    return is_error, is_changed, context
 
 
 def main():
     fields = {
-        "volttron_home": {"required": False, "type": "str"},
+        "volttron_home": {"required": False, "default": "~/.volttron",
+                          "type": "str"},
         "volttron_root": {"required": True, "type": "str"},
         "identity": {"required": True, "type": "str"},
         "source": {"required": True, "type": "str"},
-        "tag": {"required": False},
+        "tag": {"required": False, "default": ""},
         "config": {"required": True, "type": "dict"},
         "upgrade": {"required": False, "default": False, "type": "bool"}
         # "volttron_agent"
@@ -72,23 +151,17 @@ def main():
 
     module = AnsibleModule(argument_spec=fields)
 
-    is_valid, context = build_context(module.params)
+    is_error, problems = validate_params(module.params)
 
-    if not is_valid:
-        module.fail_json(msg="Error invalid context", meta=context.__dict__)
+    if is_error:
+        module.fail_json(msg="Error Invalid Parameters", meta=problems)
 
-    module.exit_json(changed=False, meta=context.__dict__)
-    #is_error, has_changed, result = is_agent_present(context, module.params)
+    is_error, has_changed, results = check_install_agent(module.params)
 
-    # is_error, has_changed, result = choice_map['echo'](module.params)
-
-    # is_error, has_changed, result = choice_map.get(
-    #     module.params['state'])(module.params)
-
-    # if not is_error:
-    #     module.exit_json(changed=has_changed, meta=result)
-    # else:
-    #     module.fail_json(msg="Error deleting repo", meta=result)
+    if not is_error:
+        module.exit_json(changed=has_changed, meta=results)
+    else:
+        module.fail_json(msg="Error checking/installing agent", meta=results)
 
 from ansible.module_utils.basic import *
 
