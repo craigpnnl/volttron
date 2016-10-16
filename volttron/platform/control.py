@@ -248,6 +248,25 @@ class ControlService(BaseAgent):
         return self._aip.agent_identity(uuid)
 
     @RPC.export
+    def upgrade_agent(self, uuid, wheelfile, tag=None):
+        identity = self.agent_vip_identity(uuid)
+        keystore = self._aip.get_agent_keystore(uuid)
+        publickey = keystore.public
+        secretkey = keystore.secret
+        _stdout.write('Removing previous version of agent "{}"\n'
+                      .format(identity))
+        self.remove_agent(uuid, remove_auth=False)
+
+        new_uuid = self.install_agent_local(wheelfile, vip_identity=identity,
+                                            publickey=publickey,
+                                            secretkey=secretkey,
+                                            add_auth=False)
+        if tag is not None:
+            self._aip.tag_agent(new_uuid, tag)
+
+        return new_uuid
+
+    @RPC.export
     def install_agent_local(self, filename, vip_identity=None, publickey=None,
                             secretkey=None, add_auth=True):
         return self._aip.install_agent(filename, vip_identity=vip_identity,
@@ -430,18 +449,11 @@ def upgrade_agent(opts):
     identity_to_uuid = opts.aip.get_agent_identity_to_uuid_mapping()
     agent_uuid = identity_to_uuid.get(identity, None)
     if agent_uuid:
-        keystore = opts.aip.get_agent_keystore(agent_uuid)
-        publickey = keystore.public
-        secretkey = keystore.secret
-        _stdout.write('Removing previous version of agent "{}"\n'
-                .format(identity))
-        opts.connection.call('remove_agent', agent_uuid, remove_auth=False)
+        opts.connection.call('upgrade_agent', agent_uuid, opts.wheel,
+                             opts.tag)
     else:
         _stdout.write(('Could not find agent with VIP IDENTITY "{}". '
                        'Installing as new agent\n').format(identity))
-
-    install_agent(opts, publickey=publickey, secretkey=secretkey,
-                  add_auth=False)
 
 
 def install_agent(opts, publickey=None, secretkey=None, add_auth=True):
