@@ -11,6 +11,8 @@
         source: "examples/ListenerAgent"
         identity: "listener1"
         upgrade: true
+        enabled: 50
+        started: true
         tag: "listeners"
         config:
           message: "hello world"

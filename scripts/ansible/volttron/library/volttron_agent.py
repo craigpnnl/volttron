@@ -4,12 +4,15 @@ import json
 import os
 import sys
 import requests
+import gevent
+
 from collections import namedtuple
 
 VolttronContext = namedtuple('VolttronContext',
                              ['ctrl', 'pkg', 'volttron', 'wheelhouse',
                               'keystores', 'source', 'tag', 'config',
-                              'identity', 'upgrade', 'connection'])
+                              'identity', 'upgrade', 'connection',
+                              'started', 'enabled'])
 
 
 def is_agent_present(context):
@@ -45,15 +48,19 @@ def check_install_agent(params):
         context.connection.kill()
         return False, False, {'result': 'Agent already present!'}
 
-    from tempfile import NamedTemporaryFile
-    config_file = NamedTemporaryFile()
-
-    with open(config_file.name, 'w+b') as fout:
-        json.dump(params.get('config'), fout)
-
-    from volttron.platform.packaging import create_package
+    from volttron.platform.packaging import create_package, add_files_to_package
     pkg = create_package(context.source, context.wheelhouse, context.identity)
-    is_error = not os.path.exists(pkg)
+
+    if context.config:
+        from tempfile import NamedTemporaryFile
+        config_file = NamedTemporaryFile()
+
+        with open(config_file.name, 'w+b') as fout:
+            json.dump(params.get('config'), fout)
+
+        is_error = not os.path.exists(pkg)
+        add_files_to_package(pkg, {'config_file': config_file.name})
+
 
     results = {}
     has_changed = False
@@ -67,6 +74,21 @@ def check_install_agent(params):
                                    vip_identity=context.identity)
         results['agent_uuid'] = agent_uuid
         results['package'] = pkg
+
+        if context.started:
+            conn.call('start_agent', agent_uuid)
+            gevent.sleep(1)
+            status = conn.call('agent_status', agent_uuid)
+            results['status'] = status
+            if status[1] is not None:
+                is_error = True
+
+        if context.enabled:
+            # Ultimately aip wants a string to write to the file so we
+            # pass a string through the rpc call.
+            conn.call('enable_agent', agent_uuid, str(context.enabled))
+            results['enabled'] = context.enabled
+
         has_changed = True
 
     return is_error, has_changed, dict(context=results)
@@ -115,6 +137,11 @@ def validate_params(params):
         problems.append('setup.py file required in {}'
                         .format(source))
 
+    enabled = params.get('enabled')
+    if enabled != -1:
+        if enabled > 100 or enabled < 0:
+            problems.append('Invalid enabled priority')
+
     return bool(problems), problems
 
 
@@ -150,6 +177,8 @@ def build_context(params):
                               config=params.get('config'),
                               tag=params.get('tag'),
                               upgrade=params.get('upgrade'),
+                              started=params.get('started'),
+                              enabled=params.get('enabled'),
                               connection=None)
 
     is_error = False
@@ -220,21 +249,10 @@ def main():
         "identity": {"required": True, "type": "str"},
         "source": {"required": True, "type": "str"},
         "tag": {"required": False, "default": ""},
-        "config": {"required": True, "type": "dict"},
-        "upgrade": {"required": False, "default": False, "type": "bool"}
-        # "volttron_agent"
-        # "github_auth_key": {"required": True, "type": "str"},
-        # "name": {"required": True, "type": "str"},
-        # "description": {"required": False, "type": "str"},
-        # "private": {"default": False, "type": "bool"},
-        # "has_issues": {"default": True, "type": "bool"},
-        # "has_wiki": {"default": True, "type": "bool"},
-        # "has_downloads": {"default": True, "type": "bool"},
-        # "state": {
-        #     "default": "present",
-        #     "choices": ['present', 'absent'],
-        #     "type": 'str'
-        # },
+        "config": {"required": False, "default": {}, "type": "dict"},
+        "upgrade": {"required": False, "default": False, "type": "bool"},
+        "started": {"required": False, "default": False, "type": "bool"},
+        "enabled": {"required": False, "default": -1, "type": "int"}
     }
 
     module = AnsibleModule(argument_spec=fields)
