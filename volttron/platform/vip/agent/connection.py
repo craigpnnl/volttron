@@ -80,9 +80,8 @@ class Connection(object):
     """ A class that manages a connection to a peer and/or server.
 
     """
-    def __init__(self, address, peer=None, publickey=None,
-                 secretkey=None, serverkey=None, volttron_home=None,
-                 developer_mode=False):
+    def __init__(self, address, peer=None, publickey=None, identity=None,
+                 secretkey=None, serverkey=None, **kwargs):
         _log.debug("Connection: {}, {}, {}, {}, {}"
                    .format(address, peer, publickey, secretkey, serverkey))
         self._address = address
@@ -90,40 +89,43 @@ class Connection(object):
         self._serverkey = None
         if peer is None:
             _log.warn('Peer is non so must be passed in call method.')
-        self.volttron_home = volttron_home
+        self.volttron_home = kwargs.pop('volttron_home', None)
 
+        enable_store = kwargs.pop('enable_store', False)
         if self.volttron_home is None:
             self.volttron_home = os.path.abspath(platform.get_home())
 
-        if address.startswith('ipc'):
-            full_address = address
-        else:
-            parsed = urlparse.urlparse(address)
-            if parsed.scheme == 'tcp':
-                qs = urlparse.parse_qs(parsed.query)
-                _log.debug('QS IS: {}'.format(qs))
-                if 'serverkey' in qs:
-                    self._serverkey = qs.get('serverkey')
-                else:
-                    self._serverkey = serverkey
+        #
+        # if address.startswith('ipc'):
+        #     full_address = address
+        # else:
+        #     parsed = urlparse.urlparse(address)
+        #     if parsed.scheme == 'tcp':
+        #         qs = urlparse.parse_qs(parsed.query)
+        #         _log.debug('QS IS: {}'.format(qs))
+        #         if 'serverkey' in qs:
+        #             self._serverkey = qs.get('serverkey')
+        #         else:
+        #             self._serverkey = serverkey
+        #
+        #         # Handle case when the address has all the information in it.
+        #         if 'serverkey' in qs.keys() and 'publickey' in qs.keys() and \
+        #                         'secretkey' in qs.keys():
+        #             full_address = address
+        #         else:
+        #             full_address = build_vip_address_string(
+        #                 vip_root=address, serverkey=serverkey,
+        #                 publickey=publickey, secretkey=secretkey
+        #             )
+        #     elif parsed.scheme == 'ipc':
+        #         full_address = address
+        #     else:
+        #         raise AttributeError(
+        #             'Invalid address type specified. ipc or tcp accepted.')
 
-                # Handle case when the address has all the information in it.
-                if 'serverkey' in qs.keys() and 'publickey' in qs.keys() and \
-                                'secretkey' in qs.keys():
-                    full_address = address
-                else:
-                    full_address = build_vip_address_string(
-                        vip_root=address, serverkey=serverkey,
-                        publickey=publickey, secretkey=secretkey
-                    )
-            elif parsed.scheme == 'ipc':
-                full_address = address
-            else:
-                raise AttributeError(
-                    'Invalid address type specified. ipc or tcp accepted.')
-        self._server = Agent(address=full_address, identity=str(uuid.uuid4()),
+        self._server = Agent(address=address, identity=identity,
                              volttron_home=self.volttron_home,
-                             developer_mode=developer_mode)
+                             enable_store=enable_store, **kwargs)
         self._greenlet = None
         self._connected_since = None
         self._last_publish = None
