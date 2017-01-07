@@ -9,3 +9,7 @@
       version: "{{ git_branch }}"
       dest: /home/volttron/git/volttron #"{{ volttron_root }}"
 
+  - name: bootstrap volttron
+    shell: python bootstrap.py
+    args:
+      chdir: "{{ volttron_root }}"
