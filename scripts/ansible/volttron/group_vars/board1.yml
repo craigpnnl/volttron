@@ -1,0 +1,4 @@
+---
+volttron_root: /home/volttron/git/volttron
+vip_address: tcp://10.0.2.8:22916
+git_branch: releases/4.0.1

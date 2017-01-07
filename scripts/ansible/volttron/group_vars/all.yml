@@ -1,0 +1,5 @@
+---
+volttron_home: /home/volttron/.volttron
+volttron_root: /home/volttron/git/volttron
+git_repo: https://github.com/VOLTTRON/volttron
+git_branch: develop

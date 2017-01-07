@@ -1,0 +1,7 @@
+---
+- hosts: volttrons
+  remote_user: volttron
+
+  tasks:
+  - name: Reset volttron code base.
+    shell: rm "{{ volttron_root }}" "{{ volttron_home }}" -rf

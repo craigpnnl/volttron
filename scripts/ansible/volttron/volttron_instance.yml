@@ -1,0 +1,11 @@
+---
+- hosts: volttrons
+  remote_user: volttron
+
+  tasks:
+  - name: Clone or update volttron codebase.
+    git:
+      repo: "{{ git_repo }}"
+      version: "{{ git_branch }}"
+      dest: /home/volttron/git/volttron #"{{ volttron_root }}"
+
