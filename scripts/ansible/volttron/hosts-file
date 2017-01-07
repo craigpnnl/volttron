@@ -1,0 +1,14 @@
+[collectors]
+10.0.2.8
+10.0.2.9
+10.0.2.10
+
+[volttron-central]
+10.0.2.11
+
+[volttrons:children]
+collectors
+volttron-central
+
+[database]
+10.0.2.6

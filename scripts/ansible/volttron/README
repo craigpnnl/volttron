@@ -1,0 +1,18 @@
+Ansible VOLTTRON infrastructure example
+
+Please modify the hosts-files to include the ip addresses/host names of your
+network.  The example includes 4 volttron vms 3 collectors and one
+volttron-central.  In addition there is a 5th vm where a database(mongo) is
+installed and used from volttron-central.  All of the machines should contain
+the same user with ssh-key authentication setup correctly and each of those
+machines should have the same password for sudoing.
+
+In order to use these it should be run from an activated shell.  The activated
+shell should have ansible installed via pip
+
+    pip install ansible
+
+To install dependencies on the VOLTTRON instances execute the playbook
+
+    ansible-playbook -K -i host-file volttron-dependencies.yml
+
