@@ -1,10 +1,10 @@
 [collectors]
-10.0.2.8
-10.0.2.9
-10.0.2.10
+board1 ansible_host=10.0.2.8
+board2 ansible_host=10.0.2.9
+board3 ansible_host=10.0.2.10
 
 [volttron-central]
-10.0.2.11
+vc ansible_host=10.0.2.11
 
 [volttrons:children]
 collectors
