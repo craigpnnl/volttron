@@ -59,44 +59,28 @@ import logging
 import os
 
 import gevent
-from volttron.platform import get_address
 
-from volttron.platform.keystore import KeyStore
+from volttron.platform import get_address
 from volttron.platform.agent import utils
+from volttron.platform.keystore import KeyStore
 from volttron.platform.vip.agent import Agent
 from volttron.platform.vip.agent.connection import Connection
 
 utils.setup_logging()
 _log = logging.getLogger(__name__)
 
-# Platform default ks is used here.
 ks = KeyStore()
 
 
 def build_connection(identity, peer='', address=get_address(),
-                     publickey=ks.public, secretkey=ks.secret, timeout=10,
-                     **kwargs):
-    """
-    Create a `pyclass:volttron.platform.vip.agent.connection.Connection` object
-    to the proper specifications and return.
-
-    :param identity:
-    :param peer:
-    :param address:
-    :param publickey:
-    :param secretkey:
-    :param timeout:
-    :param kwargs:
-    :return:
-    """
-    return Connection(address=address, peer=peer, publickey=publickey,
-                      secretkey=secretkey, identity=identity, **kwargs)
-
-ks = KeyStore()
+                     publickey=ks.public, secretkey=ks.secret, **kwargs):
+    cn = Connection(address=address, identity=identity, peer=peer,
+                    publickey=publickey, secretkey=secretkey, **kwargs)
+    return cn
 
 
-def build_agent(identity, address=get_address(), publickey=ks.public,
-                secretkey=ks.secret, serverkey=ks.public, timeout=10, **kwargs):
+def build_agent(address=get_address(), identity=None, publickey=ks.public,
+                secretkey=ks.secret, timeout=10, serverkey=None, **kwargs):
     """ Builds a dynamic agent connected to the specifiedd address.
 
     All key parameters should have been encoded with
@@ -113,8 +97,9 @@ def build_agent(identity, address=get_address(), publickey=ks.public,
     :rtype: Agent
     """
     agent = Agent(address=address, identity=identity, publickey=publickey,
-                  secretkey=secretkey, **kwargs)
+                  secretkey=secretkey, serverkey=serverkey, **kwargs)
     event = gevent.event.Event()
     gevent.spawn(agent.core.run, event)
-    event.wait(timeout=timeout)
+    with gevent.Timeout(timeout):
+        event.wait()
     return agent

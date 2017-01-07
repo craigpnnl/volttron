@@ -153,15 +153,6 @@ class ControlService(BaseAgent):
         return self._aip.agent_name(uuid)
 
     @RPC.export
-    def enable_agent(self, uuid, priority=50):
-        if not isinstance(uuid, basestring):
-            identity = bytes(self.vip.rpc.context.vip_message.peer)
-            raise TypeError("expected a string for 'uuid';"
-                            "got {!r} from identity: {}".format(
-                type(uuid).__name__, identity))
-        self._aip.prioritize_agent(uuid, priority)
-
-    @RPC.export
     def status_agents(self):
         return self._aip.status_agents()
 
@@ -202,7 +193,8 @@ class ControlService(BaseAgent):
         tag = self._aip.agent_tag
         priority = self._aip.agent_priority
         return [{'name': name, 'uuid': uuid,
-                 'tag': tag(uuid), 'priority': priority(uuid)}
+                 'tag': tag(uuid), 'priority': priority(uuid),
+                 'identity': self.agent_vip_identity(uuid)}
                 for uuid, name in self._aip.list_agents().iteritems()]
 
     @RPC.export
@@ -257,35 +249,39 @@ class ControlService(BaseAgent):
         return self._aip.agent_identity(uuid)
 
     @RPC.export
-    def upgrade_agent(self, uuid, wheelfile, tag=None):
-        identity = self.agent_vip_identity(uuid)
-        keystore = self._aip.get_agent_keystore(uuid)
-        publickey = keystore.public
-        secretkey = keystore.secret
-        _stdout.write('Removing previous version of agent "{}"\n'
-                      .format(identity))
-        self.remove_agent(uuid, remove_auth=False)
+    def get_all_agent_publickeys(self):
+        """
+        RPC method to retrieve the public keys of all of the agents installed
+        on the VOLTTRON instance.
 
-        new_uuid = self.install_agent_local(wheelfile, vip_identity=identity,
-                                            publickey=publickey,
-                                            secretkey=secretkey,
-                                            add_auth=False)
-        if tag is not None:
-            self._aip.tag_agent(new_uuid, tag)
+        This method does not differentiate between running and not running
+        agents.
 
-        return new_uuid
+        .. note::
+
+            This method will only retrieve a publickey for an installed agents.
+            It is recommended that dynamic agents use the context of the
+            containing agent's publickey for connections to external instances.
+
+        :return: mapping of identity to agent publickey
+        :rtype: dict
+        """
+        id_map = self._aip.get_agent_identity_to_uuid_mapping()
+        retmap = {}
+        for id, uuid in id_map.items():
+            retmap[id] = self._aip.get_agent_keystore(uuid).public
+        return retmap
 
     @RPC.export
     def install_agent_local(self, filename, vip_identity=None, publickey=None,
-                            secretkey=None, add_auth=True):
+                            secretkey=None):
         return self._aip.install_agent(filename, vip_identity=vip_identity,
                                        publickey=publickey,
-                                       secretkey=secretkey,
-                                       add_auth=add_auth)
+                                       secretkey=secretkey)
 
     @RPC.export
     def install_agent(self, filename, channel_name, vip_identity=None,
-                      publickey=None, secretkey=None, add_auth=True):
+                      publickey=None, secretkey=None):
         """
         Installs an agent on the instance instance.
 
@@ -331,8 +327,6 @@ class ControlService(BaseAgent):
             Encoded public key the installed agent will use
         :param:string:secretkey:
             Encoded secret key the installed agent will use
-        :param:bool:add_auth:
-            Add the agent's credentials to the authorized-agent list
         """
 
         peer = bytes(self.vip.rpc.context.vip_message.peer)
@@ -384,8 +378,7 @@ class ControlService(BaseAgent):
             agent_uuid = self._aip.install_agent(path,
                                                  vip_identity=vip_identity,
                                                  publickey=publickey,
-                                                 secretkey=secretkey,
-                                                 add_auth=add_auth)
+                                                 secretkey=secretkey)
             return agent_uuid
         finally:
             shutil.rmtree(tmpdir, ignore_errors=True)
@@ -451,6 +444,7 @@ def filter_agent(agents, pattern, opts):
 def upgrade_agent(opts):
     publickey = None
     secretkey = None
+
     identity = opts.vip_identity
     if not identity:
         raise ValueError("Missing required VIP IDENTITY option")
@@ -458,14 +452,24 @@ def upgrade_agent(opts):
     identity_to_uuid = opts.aip.get_agent_identity_to_uuid_mapping()
     agent_uuid = identity_to_uuid.get(identity, None)
     if agent_uuid:
-        opts.connection.call('upgrade_agent', agent_uuid, opts.wheel,
-                             opts.tag)
+        keystore = opts.aip.get_agent_keystore(agent_uuid)
+        publickey = keystore.public
+        secretkey = keystore.secret
+        _stdout.write('Removing previous version of agent "{}"\n'
+                .format(identity))
+        opts.connection.call('remove_agent', agent_uuid, remove_auth=False)
     else:
         _stdout.write(('Could not find agent with VIP IDENTITY "{}". '
                        'Installing as new agent\n').format(identity))
 
+    if secretkey is None or publickey is None:
+        publickey = None
+        secretkey = None
 
-def install_agent(opts, publickey=None, secretkey=None, add_auth=True):
+    install_agent(opts, publickey=publickey, secretkey=secretkey)
+
+
+def install_agent(opts, publickey=None, secretkey=None):
     aip = opts.aip
     filename = opts.wheel
     tag = opts.tag
@@ -478,8 +482,7 @@ def install_agent(opts, publickey=None, secretkey=None, add_auth=True):
                                           filename,
                                           vip_identity=vip_identity,
                                           publickey=publickey,
-                                          secretkey=secretkey,
-                                          add_auth=add_auth)
+                                          secretkey=secretkey)
 
         if tag:
             opts.connection.call('tag_agent', agent_uuid, tag)
@@ -496,8 +499,7 @@ def install_agent(opts, publickey=None, secretkey=None, add_auth=True):
                                                      channel_name,
                                                      vip_identity=vip_identity,
                                                      publickey=publickey,
-                                                     secretkey=secretkey,
-                                                     add_auth=add_auth)
+                                                     secretkey=secretkey)
 
             _log.debug('Sending wheel to control')
             sha512 = hashlib.sha512()
@@ -810,7 +812,7 @@ def gen_keypair(opts):
 
 def add_server_key(opts):
     store = KnownHostsStore()
-    store.add(opts.host, opts.server_key)
+    store.add(opts.host, opts.serverkey)
     _stdout.write('server key written to {}\n'.format(store.filename))
 
 
@@ -1179,7 +1181,8 @@ class ControlConnection(object):
                                  secretkey=secretkey, serverkey=serverkey,
                                  enable_store=False,
                                  identity=CONTROL_CONNECTION,
-                                 developer_mode=developer_mode)
+                                 developer_mode=developer_mode,
+                                 enable_channel=True)
         self._greenlet = None
 
     @property
@@ -1435,7 +1438,7 @@ def main(argv=sys.argv):
             help='add server public key to known-hosts file')
     auth_add_known_host.add_argument('--host', required=True,
             help='hostname or IP address with optional port')
-    auth_add_known_host.add_argument('--server-key', required=True)
+    auth_add_known_host.add_argument('--serverkey', required=True)
     auth_add_known_host.set_defaults(func=add_server_key)
 
     auth_keypair = add_parser('keypair', subparser=auth_subparsers,

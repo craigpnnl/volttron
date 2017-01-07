@@ -69,6 +69,7 @@ import threading
 import time
 import urlparse
 import uuid
+import weakref
 
 import gevent.event
 from zmq import green as zmq
@@ -178,6 +179,7 @@ class BasicCore(object):
 
     def __init__(self, owner):
         self.greenlet = None
+        self.spawned_greenlets = weakref.WeakSet()
         self._async = None
         self._async_calls = []
         self._stop_event = None
@@ -214,7 +216,7 @@ class BasicCore(object):
 
         def start_periodics(sender, **kwargs):   # pylint: disable=unused-argument
             for periodic in periodics:
-                sender.greenlet.link(lambda glt: periodic.kill())
+                sender.spawned_greenlets.add(periodic)
                 periodic.start()
             del periodics[:]
         self.onstart.connect(start_periodics)
@@ -231,7 +233,7 @@ class BasicCore(object):
 
     def link_receiver(self, receiver, sender, **kwargs):
         greenlet = gevent.spawn(receiver, sender, **kwargs)
-        self.greenlet.link(lambda glt: greenlet.kill())
+        self.spawned_greenlets.add(greenlet)
         return greenlet
 
     def run(self, running_event=None):   # pylint: disable=method-hidden
@@ -239,6 +241,10 @@ class BasicCore(object):
 
         self.setup()
         self.greenlet = current = gevent.getcurrent()
+        def kill_leftover_greenlets():
+            for glt in self.spawned_greenlets:
+                glt.kill()
+        self.greenlet.link(lambda _: kill_leftover_greenlets())
 
         def handle_async():
             '''Execute pending calls.'''
@@ -246,7 +252,7 @@ class BasicCore(object):
             while calls:
                 func, args, kwargs = calls.pop()
                 greenlet = gevent.spawn(func, *args, **kwargs)
-                current.link(lambda glt: greenlet.kill())
+                self.spawned_greenlets.add(greenlet)
 
         def schedule_loop():
             heap = self._schedule
@@ -279,7 +285,7 @@ class BasicCore(object):
 
         loop = looper.next()
         if loop:
-            current.link(lambda glt: loop.kill())
+            self.spawned_greenlets.add(loop)
         scheduler = gevent.spawn(schedule_loop)
         if loop:
             loop.link(lambda glt: scheduler.kill())
@@ -340,13 +346,13 @@ class BasicCore(object):
     def spawn(self, func, *args, **kwargs):
         assert self.greenlet is not None
         greenlet = gevent.spawn(func, *args, **kwargs)
-        self.greenlet.link(lambda glt: greenlet.kill())
+        self.spawned_greenlets.add(greenlet)
         return greenlet
 
     def spawn_later(self, seconds, func, *args, **kwargs):
         assert self.greenlet is not None
         greenlet = gevent.spawn_later(seconds, func, *args, **kwargs)
-        self.greenlet.link(lambda glt: greenlet.kill())
+        self.spawned_greenlets.add(greenlet)
         return greenlet
 
     def spawn_in_thread(self, func, *args, **kwargs):
@@ -365,7 +371,7 @@ class BasicCore(object):
     @dualmethod
     def periodic(self, period, func, args=None, kwargs=None, wait=0):
         greenlet = Periodic(period, args, kwargs, wait).get(func)
-        self.greenlet.link(lambda glt: greenlet.kill())
+        self.spawned_greenlets.add(greenlet)
         greenlet.start()
         return greenlet
 
@@ -401,9 +407,9 @@ class BasicCore(object):
 
 
 class Core(BasicCore):
-    #We want to delay the calling of "onstart" methods until we have confirmation
-    # from the server that we have a connection. We will fire the event when
-    # we hear the response to the hello message.
+    # We want to delay the calling of "onstart" methods until we have
+    # confirmation from the server that we have a connection. We will fire
+    # the event when we hear the response to the hello message.
     delay_onstart_signal = True
 
     # Agents started before the router can set this variable
@@ -413,7 +419,7 @@ class Core(BasicCore):
     def __init__(self, owner, address=None, identity=None, context=None,
                  publickey=None, secretkey=None, serverkey=None,
                  volttron_home=os.path.abspath(platform.get_home()),
-                 agent_uuid=None, developer_mode=False):
+                 agent_uuid=None, developer_mode=False, reconnect_interval=None):
         self.volttron_home = volttron_home
 
         # These signals need to exist before calling super().__init__()
@@ -431,13 +437,14 @@ class Core(BasicCore):
         self.secretkey = secretkey
         self.serverkey = serverkey
         self.developer_mode = developer_mode
+        self.reconnect_interval = reconnect_interval
 
         self._set_keys()
 
         _log.debug('address: %s', address)
         _log.debug('identity: %s', identity)
         _log.debug('agent_uuid: %s', agent_uuid)
-        _log.debug('severkey: %s', serverkey)
+        _log.debug('serverkey: %s', serverkey)
 
         self.socket = None
         self.subsystems = {'error': self.handle_error}
@@ -494,7 +501,11 @@ class Core(BasicCore):
                 "not match known serverkey ({}).".format(self.serverkey,
                 self.address, known_serverkey))
 
-        self.serverkey = known_serverkey
+        # Until we have containers for agents we should not require all
+        # platforms that connect to be in the known host file.
+        # See issue https://github.com/VOLTTRON/volttron/issues/1117
+        if known_serverkey is not None:
+            self.serverkey = known_serverkey
 
 
     def _get_serverkey_from_known_hosts(self):
@@ -553,6 +564,9 @@ class Core(BasicCore):
     def loop(self, running_event):
         # pre-setup
         self.socket = vip.Socket(self.context)
+
+        if self.reconnect_interval:
+            self.socket.setsockopt(zmq.RECONNECT_IVL, self.reconnect_interval)
         if self.identity:
             self.socket.identity = self.identity
         yield

@@ -501,7 +501,7 @@ class BaseHistorianAgent(Agent):
         # Because of the above if we know that all is in the topic so
         # we strip it off to get the base device
         parts = topic.split('/')
-        device = '/'.join(parts[1:-1])  # '/'.join(reversed(parts[2:]))
+        device = '/'.join(parts[1:-1])
         self._capture_data(peer, sender, bus, topic, headers, message, device)
 
     def _capture_analysis_data(self, peer, sender, bus, topic, headers,
@@ -514,12 +514,11 @@ class BaseHistorianAgent(Agent):
         # Anon the topic.
         topic = self._get_topic(topic)
 
-        # topic now is going to always end in all.
-        if not topic.endswith('/'):
-            topic += '/'
+        if topic.endswith('/'):
+            topic = topic[:-1]
 
         if not topic.endswith('all'):
-            topic += 'all'
+            topic += '/all'
 
         parts = topic.split('/')
         # strip off the first part of the topic.
@@ -768,9 +767,10 @@ class BaseHistorianAgent(Agent):
         """
 
     def historian_setup(self):
-        """Optional setup routine, run in the processing thread before
-           main processing loop starts. Gives the Historian a chance to setup
-           connections in the publishing thread.
+        """
+        Optional setup routine, run in the processing thread before
+        main processing loop starts. Gives the Historian a chance to setup
+        connections in the publishing thread.
         """
 
     @abstractmethod
@@ -781,6 +781,7 @@ class BaseHistorianAgent(Agent):
         information from information from configuration item
         'table_defs'. The metadata table contents will be used by the
         corresponding aggregate historian(if any)
+
         :param meta_table_name: table name into which the table names and
         table name prefix for data, topics, and meta tables should be inserted
         """
@@ -1183,8 +1184,8 @@ class BaseQueryHistorianAgent(Agent):
                         agg_period=None, skip=0, count=None, order=None):
         """
         This function is called by :py:meth:`BaseQueryHistorianAgent.query`
-        to actually query the data store
-        and must return the results of a query in the following format:
+        to actually query the data store and must return the results of a
+        query in the following format:
 
         **Single topic query:**
 
