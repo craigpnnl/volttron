@@ -1,4 +1,5 @@
 ---
+#vip_address: tcp://127.0.0.1:22916
 volttron_home: /home/volttron/.volttron
 volttron_root: /home/volttron/git/volttron
 git_repo: https://github.com/VOLTTRON/volttron
