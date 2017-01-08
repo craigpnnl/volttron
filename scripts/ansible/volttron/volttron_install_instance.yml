@@ -7,7 +7,7 @@
     git:
       repo: "{{ git_repo }}"
       version: "{{ git_branch }}"
-      dest: /home/volttron/git/volttron #"{{ volttron_root }}"
+      dest: "{{ volttron_root }}"
 
   - name: bootstrap volttron
     shell: python bootstrap.py
