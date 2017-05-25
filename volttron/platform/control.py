@@ -186,7 +186,11 @@ class ControlService(BaseAgent):
             raise TypeError("expected a string for 'uuid';"
                             "got {!r} from identity: {}".format(
                 type(uuid).__name__, identity))
+        identity = self.agent_vip_identity(uuid)
         self._aip.stop_agent(uuid)
+        #Send message to router that agent is shutting down
+        frames = [bytes(identity)]
+        self.core.socket.send_vip(b'', 'agentstop', frames, copy=False)
 
     @RPC.export
     def restart_agent(self, uuid):
@@ -506,17 +510,18 @@ def upgrade_agent(opts):
         publickey = None
         secretkey = None
 
-    new_agent_uuid = install_agent(opts, publickey=publickey,
-                                   secretkey=secretkey)
+    def restore_agent_data(agent_uuid):
+        # if we are  upgrading transfer the old data on.
+        if os.path.exists(backup_agent_file):
+            new_agent_data_dir = find_agent_data_dir(opts, new_agent_uuid)
+            restore_agent_data(backup_agent_file, new_agent_data_dir)
+            os.remove(backup_agent_file)
 
-    # if we are  upgrading transfer the old data on.
-    if os.path.exists(backup_agent_file):
-        new_agent_data_dir = find_agent_data_dir(opts, new_agent_uuid)
-        restore_agent_data(backup_agent_file, new_agent_data_dir)
-        os.remove(backup_agent_file)
+    install_agent(opts, publickey=publickey, secretkey=secretkey,
+                  callback=restore_agent_data)
 
 
-def install_agent(opts, publickey=None, secretkey=None):
+def install_agent(opts, publickey=None, secretkey=None, callback=None):
     aip = opts.aip
     filename = opts.wheel
     tag = opts.tag
@@ -553,7 +558,7 @@ def install_agent(opts, publickey=None, secretkey=None):
             with open(filename, 'rb') as wheel_file_data:
                 while True:
                     # get a request
-                    with gevent.Timeout(30):
+                    with gevent.Timeout(60):
                         request, file_offset, chunk_size = channel.recv_multipart()
                     if request == b'checksum':
                         channel.send(sha512.digest())
@@ -589,7 +594,11 @@ def install_agent(opts, publickey=None, secretkey=None):
 
     name = opts.connection.call('agent_name', agent_uuid)
     _stdout.write('Installed {} as {} {}\n'.format(filename, agent_uuid, name))
-    return agent_uuid
+
+    # Need to use a callback here rather than a return value.  I am not 100%
+    # sure why this is the reason for allowing our tests to pass.
+    if callback:
+        callback(agent_uuid)
 
 def tag_agent(opts):
     agents = filter_agent(_list_agents(opts.aip), opts.agent, opts)
@@ -1401,6 +1410,8 @@ def main(argv=sys.argv):
                              help='show tracbacks for errors rather than a brief message')
     global_args.add_argument('-t', '--timeout', type=float, metavar='SECS',
                              help='timeout in seconds for remote calls (default: %(default)g)')
+    global_args.add_argument('--msgdebug',
+                             help='route all messages to an agent while debugging')
     global_args.add_argument(
         '--vip-address', metavar='ZMQADDR',
         help='ZeroMQ URL to bind for VIP connections')

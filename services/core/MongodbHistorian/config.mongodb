@@ -11,6 +11,10 @@
         }
     },
 
+    #run historian in query/read only mode and not to record any data into the
+    database. Default false
+    "readonly":false,
+
     # configuration specific to hourly and daily rollup tables
     # new from version 2.0 of mongo historian. Most of these configurations
     # would become optional once data collected by earlier version of mongo has
@@ -30,7 +34,7 @@
 
     # How long should the historian wait after startup to start
     # rolling up raw data into hourly and daily collections. Wait in minutes.
-    # Default 10 seconds
+    # Default 15 seconds
     "periodic_rollup_initial_wait":0.1,
 
     # How often should the function to rollup data be called. The process of
