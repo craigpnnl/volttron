@@ -463,7 +463,7 @@ class MongodbHistorian(BaseHistorian):
         db = self._client.get_default_database()
 
         bulk_publish = db[self._data_collection].initialize_ordered_bulk_op()
-
+        count = 0
         for x in to_publish_list:
             ts = x['timestamp']
             topic = x['topic']
@@ -516,10 +516,19 @@ class MongodbHistorian(BaseHistorian):
                     {'ts': ts, 'topic_id': topic_id}).upsert().replace_one(
                     {'ts': ts, 'topic_id': topic_id, 'source': source,
                      'value': value})
+            count += 1
 
 
         try:
             result = bulk_publish.execute()
+            if (result.nModified + result.nUpserted) != count :
+                _log.error("Number of documents sent for bulk update does not"
+                           "match the nModified+nUpserted")
+                _log.error("bulk execute result: {}".format(result))
+            else:
+                _log.info("All records in bulk operation have been inserted. "
+                          "Result: {}".format(result))
+
         except BulkWriteError as bwe:
             _log.error("Error during bulk write to data: {}".format(
                 bwe.details))
@@ -530,6 +539,10 @@ class MongodbHistorian(BaseHistorian):
                         "bulk operation processed {} records before "
                         "failing".format(bwe.details['writeErrors'][0]['index']))
                     self.report_handled(to_publish_list[0:index])
+        except Exception as e:
+            _log.error("Unexpected Error during bulk write to data: {}".format(
+                e.args))
+            raise e
         else:  # No write errros here when
             self.report_all_handled()
 
