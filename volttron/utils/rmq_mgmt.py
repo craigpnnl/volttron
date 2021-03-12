@@ -39,7 +39,13 @@
 import logging
 import os
 import ssl
-import pika
+
+try:
+    import pika
+except ImportError as e:
+    pass
+    # logging.getLogger().exception(e)
+
 
 try:
     import yaml

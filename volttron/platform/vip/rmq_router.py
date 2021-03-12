@@ -40,7 +40,12 @@
 
 from __future__ import absolute_import
 import logging
-import pika
+try:
+    import pika
+except ImportError as e:
+    pass
+    # logging.getLogger().exception(e)
+
 import os
 import errno
 

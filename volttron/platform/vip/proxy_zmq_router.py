@@ -38,7 +38,12 @@
 
 from __future__ import print_function, absolute_import
 import logging
-import pika
+try:
+    import pika
+except ImportError as e:
+    pass
+    # logging.getLogger().exception(e)
+
 import json
 from .agent import Agent, Core, RPC
 from . import green as vip

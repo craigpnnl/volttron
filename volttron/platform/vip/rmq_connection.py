@@ -41,7 +41,12 @@ import json
 import logging
 import os
 
-import pika
+try:
+    import pika
+except ImportError as e:
+    pass
+    # logging.getLogger().exception(e)
+
 import errno
 from volttron.platform.vip.socket import Message
 from volttron.platform.vip import BaseConnection

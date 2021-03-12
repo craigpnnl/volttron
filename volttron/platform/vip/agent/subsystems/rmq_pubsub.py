@@ -43,7 +43,12 @@ import inspect
 import logging
 
 import weakref
-import pika
+try:
+    import pika
+except ImportError as e:
+    pass
+    # logging.getLogger().exception(e)
+
 import uuid
 from volttron.platform.agent import json as jsonapi
 
