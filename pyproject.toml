@@ -1,0 +1,62 @@
+[tool]
+[tool.poetry]
+name = "volttron"
+version = "6.5"
+description = """VOLTTRON is an open source platform for distributed sensing and control. The
+platform provides services for collecting and storing data from buildings and
+devices and provides an environment for developing applications which interact
+with that data."""
+homepage = "https://github.com/VOLTTRON/volttron"
+authors = ["Craig Allwardt <craig.allwardt@pnnl.gov>"]
+#packages = [
+#    { include = "./volttron"}
+#]
+
+[tool.poetry.scripts]
+# poetry = 'poetry.console:run'
+# volttron = 'volttron'
+volttron = "volttron.platform.main:_main"
+"volttron-ctl" = "volttron.platform.control:_main"
+"volttron-pkg" = "volttron.platform.packaging:_main"
+"volttron-cfg" = "volttron.platform.config:_main"
+vctl = "volttron.platform.control:_main"
+vpkg = "volttron.platform.packaging:_main"
+vcfg = "volttron.platform.config:_main"
+
+
+[tool.poetry.dependencies]
+python = ">2.7<3"
+# volttron = { "path" = "volttron/", develop = true}
+
+# volttron = {path="./volttron", develop=true}
+# bacpypes = "==0.16.4"
+cffi = "==1.13.2"
+cryptography = "<2.2.2"
+enum34 = "==1.1.6"
+funcsigs = "==1.0.2"
+gevent = "==1.1.2"
+greenlet = "==0.4.10"
+grequests = "==0.3.0"
+# modbus-tk = "==0.5.8"
+monotonic = "==1.2"
+# pbr = "==1.10.0"
+# pika = {git = "https://github.com/shwethanidd/pika.git", rev = "gevent_connection_adapter#egg=pika"}
+ply = "==3.9"
+psutil = "==4.3.1"
+# pymodbus = "==1.2.0"
+# pyserial = "==3.1.1"
+python-dateutil = "==2.5.3"
+pytz = "==2016.6.1"
+pyyaml = "==3.12"
+pyzmq = "==15.4.0"
+requests = {version = "==2.11.1", extras = ["security"]}
+# service-identity = "==17.0.0"
+simplejson = "==3.8.2"
+six = "==1.10.0"
+# twisted = "==16.4.1"
+tzlocal = "==1.2.2"
+wheel = "==0.30.0"
+# wget = "==3.2"
+ws4py = "==0.3.5"
+"zope.interface" = "==4.3.2"
+
