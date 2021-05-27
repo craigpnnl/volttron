@@ -20,7 +20,7 @@ def test_agent_can_get_platform_version(volttron_instance):
     _, version = response.strip().split(" ")
 
     platform_version = query.query("platform-version").get(timeout=2)
-    assert version == platform_version
+    assert str(version) == str(platform_version)
 
 
 @pytest.mark.agent
