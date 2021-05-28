@@ -81,7 +81,7 @@ from volttron.utils.rmq_config_params import RMQConfig
 from volttron.utils.rmq_mgmt import RabbitMQMgmt
 from volttron.utils.rmq_setup import check_rabbit_status
 from volttron.platform.agent.utils import is_secure_mode, wait_for_volttron_shutdown
-from . install_agents import add_install_agent_parser, install_agent
+from . install_agents import add_install_agent_parser, install_agent_vctl
 
 try:
     import volttron.restricted
@@ -384,16 +384,16 @@ class ControlService(BaseAgent):
             retmap[id] = self._aip.get_agent_keystore(uuid).public
         return retmap
 
-    @RPC.export
-    def install_agent_local(self, filename, vip_identity=None, publickey=None,
-                            secretkey=None):
-        return self._aip.install_agent(filename, vip_identity=vip_identity,
-                                       publickey=publickey,
-                                       secretkey=secretkey)
+    # @RPC.export
+    # def install_agent_local(self, filename, vip_identity=None, publickey=None,
+    #                         secretkey=None):
+    #     return self._aip.install_agent(filename, vip_identity=vip_identity,
+    #                                    publickey=publickey,
+    #                                    secretkey=secretkey)
 
     @RPC.export
     def install_agent(self, filename, channel_name, vip_identity=None,
-                      publickey=None, secretkey=None):
+                      publickey=None, secretkey=None, force=False):
         """
         Installs an agent on the instance instance.
 
@@ -439,13 +439,25 @@ class ControlService(BaseAgent):
             Encoded public key the installed agent will use
         :param:string:secretkey:
             Encoded secret key the installed agent will use
+        :param:string:force:
+            Boolean value specifying whether the existence of an identity should
+            reinstall or cause an error.
         """
 
-        peer = bytes(self.vip.rpc.context.vip_message.peer).decode("utf-8")
-        channel = self.vip.channel(peer, channel_name)
+        # at this point if agent_uuid is populated then there is an
+        # identity of that already available.
+        agent_uuid = self._identity_exists(vip_identity)
+        agent_existed_before = False
+        if agent_uuid:
+            agent_existed_before = True
+            if not force:
+                raise ValueError("Identity already exists!")
 
+        # Prepare to install agent that is passed over to us.
+        peer = self.vip.rpc.context.vip_message.peer
+        channel = self.vip.channel(peer, channel_name)
+        tmpdir = tempfile.mkdtemp()
         try:
-            tmpdir = tempfile.mkdtemp()
             path = os.path.join(tmpdir, os.path.basename(filename))
             store = open(path, 'wb')
             file_offset = 0
@@ -455,7 +467,7 @@ class ControlService(BaseAgent):
                 while True:
                     # request a chunk of the file
                     channel.send_multipart([
-                        'fetch',
+                        b'fetch',
                         bytes(file_offset),
                         bytes(CHUNK_SIZE)
                     ])
@@ -488,13 +500,52 @@ class ControlService(BaseAgent):
                 channel.close(linger=0)
                 del channel
 
+            agent_data_dir = None
+            backup_agent_file = None
+            # Note if this is anything then we know we have already got an agent
+            # mapped to the identity.
+            if agent_uuid:
+                backup_agent_file = "/tmp/{}.tar.gz".format(agent_uuid)
+                if agent_uuid:
+                    agent_data_dir = self._aip.create_agent_data_dir_if_missing(agent_uuid)
+
+                    if agent_data_dir:
+                        backup_agent_data(backup_agent_file, agent_data_dir)
+
+                    keystore = self._aip.get_agent_keystore(agent_uuid)
+                    publickey = keystore.public
+                    secretkey = keystore.secret
+                    _log.info('Removing previous version of agent "{}"\n'
+                              .format(vip_identity))
+                    self.remove_agent(agent_uuid)
+
             agent_uuid = self._aip.install_agent(path,
                                                  vip_identity=vip_identity,
                                                  publickey=publickey,
                                                  secretkey=secretkey)
+
+            if agent_existed_before and backup_agent_file is not None:
+                restore_agent_data_from_tgz(backup_agent_file,
+                                            self._aip.create_agent_data_dir_if_missing(agent_uuid))
+
             return agent_uuid
         finally:
             shutil.rmtree(tmpdir, ignore_errors=True)
+
+    def _identity_exists(self, identity):
+        """
+        Uses connection to call the rpc function status_agents to determine
+        if an identity is already on the platform.  If the identity exists then
+        the agent_uuid will be return.  This is the most useful piece of informaiton
+        because all of the specific lookup methods are tied to the agent_uuid.
+        """
+        results = self.status_agents()
+        if not results:
+            return None
+        json_results = jsonapi.loads(results)
+        agent_ctx = json_results.get(identity)
+        if agent_ctx:
+            return agent_ctx['agent_uuid']
 
 
 def log_to_file(file, level=logging.WARNING,
@@ -578,46 +629,46 @@ def find_agent_data_dir(opts, agent_uuid):
     return agent_data_dir
 
 
-def upgrade_agent(opts):
-    publickey = None
-    secretkey = None
-
-    identity = opts.vip_identity
-    if not identity:
-        raise ValueError("Missing required VIP IDENTITY option")
-
-    identity_to_uuid = opts.aip.get_agent_identity_to_uuid_mapping()
-    agent_uuid = identity_to_uuid.get(identity, None)
-    backup_agent_file = "/tmp/{}.tar.gz".format(agent_uuid)
-    if agent_uuid:
-        agent_data_dir = find_agent_data_dir(opts, agent_uuid)
-
-        if agent_data_dir:
-            backup_agent_data(backup_agent_file, agent_data_dir)
-
-        keystore = opts.aip.get_agent_keystore(agent_uuid)
-        publickey = keystore.public
-        secretkey = keystore.secret
-        _stdout.write('Removing previous version of agent "{}"\n'
-                      .format(identity))
-        opts.connection.call('remove_agent', agent_uuid, remove_auth=False)
-    else:
-        _stdout.write(('Could not find agent with VIP IDENTITY "{}". '
-                       'Installing as new agent\n').format(identity))
-
-    if secretkey is None or publickey is None:
-        publickey = None
-        secretkey = None
-
-    def restore_agents_data(agent_uuid):
-        # if we are  upgrading transfer the old data on.
-        if os.path.exists(backup_agent_file):
-            new_agent_data_dir = find_agent_data_dir(opts, agent_uuid)
-            restore_agent_data_from_tgz(backup_agent_file, new_agent_data_dir)
-            os.remove(backup_agent_file)
-
-    install_agent(opts, publickey=publickey, secretkey=secretkey,
-                  callback=restore_agents_data)
+# def upgrade_agent(opts):
+#     publickey = None
+#     secretkey = None
+#
+#     identity = opts.vip_identity
+#     if not identity:
+#         raise ValueError("Missing required VIP IDENTITY option")
+#
+#     identity_to_uuid = opts.aip.get_agent_identity_to_uuid_mapping()
+#     agent_uuid = identity_to_uuid.get(identity, None)
+#     backup_agent_file = "/tmp/{}.tar.gz".format(agent_uuid)
+#     if agent_uuid:
+#         agent_data_dir = find_agent_data_dir(opts, agent_uuid)
+#
+#         if agent_data_dir:
+#             backup_agent_data(backup_agent_file, agent_data_dir)
+#
+#         keystore = opts.aip.get_agent_keystore(agent_uuid)
+#         publickey = keystore.public
+#         secretkey = keystore.secret
+#         _stdout.write('Removing previous version of agent "{}"\n'
+#                       .format(identity))
+#         opts.connection.call('remove_agent', agent_uuid, remove_auth=False)
+#     else:
+#         _stdout.write(('Could not find agent with VIP IDENTITY "{}". '
+#                        'Installing as new agent\n').format(identity))
+#
+#     if secretkey is None or publickey is None:
+#         publickey = None
+#         secretkey = None
+#
+#     def restore_agents_data(agent_uuid):
+#         # if we are  upgrading transfer the old data on.
+#         if os.path.exists(backup_agent_file):
+#             new_agent_data_dir = find_agent_data_dir(opts, agent_uuid)
+#             restore_agent_data_from_tgz(backup_agent_file, new_agent_data_dir)
+#             os.remove(backup_agent_file)
+#
+#     install_agent_vctl(opts, publickey=publickey, secretkey=secretkey,
+#                        callback=restore_agents_data)
 
 
 def tag_agent(opts):
@@ -1163,38 +1214,7 @@ def create_cgroups(opts):
         return os.EX_NOUSER
 
 
-def _send_agent(connection, peer, path):
-    wheel = open(path, 'rb')
-    channel = connection.vip.channel(peer)
 
-    def send():
-        try:
-            # Wait for peer to open compliment channel
-            channel.recv()
-            while True:
-                data = wheel.read(8192)
-                channel.send(data)
-                if not data:
-                    break
-            # Wait for peer to signal all data received
-            channel.recv()
-        finally:
-            wheel.close()
-            channel.close(linger=0)
-
-    result = connection.vip.rpc.call(
-        peer, 'install_agent', os.path.basename(path), channel.name)
-    task = gevent.spawn(send)
-    result.rawlink(lambda glt: task.kill(block=False))
-    return result
-
-
-def send_agent(opts):
-    connection = opts.connection
-    for wheel in opts.wheel:
-        uuid = _send_agent(connection.server, connection.peer, wheel).get()
-        connection.call('start_agent', uuid)
-        _stdout.write('Agent {} started as {}\n'.format(wheel, uuid))
 
 
 def gen_keypair(opts):
@@ -2536,22 +2556,22 @@ def main(argv=sys.argv):
                          help=argparse.SUPPRESS)
     run.set_defaults(func=run_agent)
 
-    upgrade = add_parser('upgrade', help='upgrade agent from wheel',
-                         epilog='Optionally you may specify the --tag argument to tag the '
-                                'agent during upgrade without requiring a separate call to '
-                                'the tag command. ')
-    upgrade.add_argument('vip_identity', metavar='vip-identity',
-                         help='VIP IDENTITY of agent to upgrade')
-    upgrade.add_argument('wheel', help='path to new agent wheel')
-    upgrade.add_argument('--tag', help='tag for the upgraded agent')
-    if HAVE_RESTRICTED:
-        upgrade.add_argument('--verify', action='store_true',
-                             dest='verify_agents',
-                             help='verify agent integrity during upgrade')
-        upgrade.add_argument('--no-verify', action='store_false',
-                             dest='verify_agents',
-                             help=argparse.SUPPRESS)
-    upgrade.set_defaults(func=upgrade_agent, verify_agents=True)
+    # upgrade = add_parser('upgrade', help='upgrade agent from wheel',
+    #                      epilog='Optionally you may specify the --tag argument to tag the '
+    #                             'agent during upgrade without requiring a separate call to '
+    #                             'the tag command. ')
+    # upgrade.add_argument('vip_identity', metavar='vip-identity',
+    #                      help='VIP IDENTITY of agent to upgrade')
+    # upgrade.add_argument('wheel', help='path to new agent wheel')
+    # upgrade.add_argument('--tag', help='tag for the upgraded agent')
+    # if HAVE_RESTRICTED:
+    #     upgrade.add_argument('--verify', action='store_true',
+    #                          dest='verify_agents',
+    #                          help='verify agent integrity during upgrade')
+    #     upgrade.add_argument('--no-verify', action='store_false',
+    #                          dest='verify_agents',
+    #                          help=argparse.SUPPRESS)
+    # upgrade.set_defaults(func=upgrade_agent, verify_agents=True)
 
     # ====================================================
     # rpc commands
@@ -2869,10 +2889,10 @@ def main(argv=sys.argv):
                           help='also stop the platform process')
     shutdown.set_defaults(func=shutdown_agents, platform=False)
 
-    send = add_parser('send',
-                      help='send agent and start on a remote platform')
-    send.add_argument('wheel', nargs='+', help='agent package to send')
-    send.set_defaults(func=send_agent)
+    # send = add_parser('send',
+    #                   help='send agent and start on a remote platform')
+    # send.add_argument('wheel', nargs='+', help='agent package to send')
+    # send.set_defaults(func=send_agent)
 
     stats = add_parser('stats',
                        help='manage router message statistics tracking')

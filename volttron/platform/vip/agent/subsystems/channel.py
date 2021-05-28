@@ -37,7 +37,6 @@
 # }}}
 
 
-
 import functools
 import logging
 import random
@@ -48,6 +47,7 @@ import gevent
 from zmq import green as zmq
 from zmq import ZMQError
 
+from volttron.utils.frame_serialization import serialize_frames
 from .base import SubsystemBase
 
 
@@ -105,16 +105,21 @@ class Channel(SubsystemBase):
             name = frames[0]
         except IndexError:
             return
-        channel = (bytes(message.peer), bytes(name))
+        channel = (message.peer, name)
         try:
             ident = self._channels[channel]
         except KeyError:
             # XXX: Handle channel not found
             return
         frames[0] = ident
-        self.socket.send_multipart(frames, copy=False)
+        self.socket.send_multipart(serialize_frames(frames), copy=False)
 
     def create(self, peer, name=None):
+        """
+        Creates a channel between this agent and the passed peer.  The channel
+        will be named the parameter name.
+        """
+
         if name is None:
             while True:
                 name = ''.join(random.choice(string.printable[:-5])
@@ -128,7 +133,7 @@ class Channel(SubsystemBase):
                 raise ValueError('channel %r is unavailable' % (name,))
         sock = self.context.socket(zmq.DEALER)
         sock.hwm = 1
-        sock.identity = ident = ('%s.%s' % (hash(channel), hash(sock)))
+        sock.identity = ident = f'{hash(channel)}s.{hash(sock)}s'.encode('utf-8')
         sockref = weakref.ref(sock, self._destroy)
         object.__setattr__(sock, 'peer', peer)
         object.__setattr__(sock, 'name', name)

@@ -237,7 +237,8 @@ class SecureExecutionEnvironment(object):
 
     def stop(self):
         if self.process.poll() is None:
-            cmd = ["sudo", update_volttron_script_path("scripts/secure_stop_agent.sh"), self.agent_user, str(self.process.pid)]
+            cmd = ["sudo", update_volttron_script_path("scripts/secure_stop_agent.sh"), self.agent_user,
+                   str(self.process.pid)]
             _log.debug("In aip secureexecutionenv {}".format(cmd))
             process = subprocess.Popen(cmd, stdout=PIPE, stderr=PIPE)
             stdout, stderr = process.communicate()
@@ -394,7 +395,6 @@ class AIPplatform(object):
                 _log.error("Remove {user} user failed: {stderr}".format(
                     user=volttron_agent_user, stderr=stderr))
                 raise RuntimeError(stderr)
-
 
     def setup(self):
         """Creates paths for used directories for the instance."""
@@ -652,7 +652,7 @@ class AIPplatform(object):
         return results
 
     def get_all_agent_identities(self):
-       return list(self.get_agent_identity_to_uuid_mapping().keys())
+        return list(self.get_agent_identity_to_uuid_mapping().keys())
 
     def _get_available_agent_identity(self, name_template):
         all_agent_identities = self.get_all_agent_identities()
@@ -686,7 +686,8 @@ class AIPplatform(object):
             try:
                 self.rmq_mgmt.delete_user(rmq_user)
             except requests.exceptions.HTTPError as e:
-                _log.error(f"RabbitMQ user {rmq_user} is not available to delete. Going ahead and removing agent directory")
+                _log.error(
+                    f"RabbitMQ user {rmq_user} is not available to delete. Going ahead and removing agent directory")
         self.agents.pop(agent_uuid, None)
         agent_directory = os.path.join(self.install_dir, agent_uuid)
         volttron_agent_user = None
@@ -834,8 +835,8 @@ class AIPplatform(object):
         failed_terms = resmon.check_hard_resources(hard_reqs)
         if failed_terms:
             msg = '\n'.join('  {}: {} ({})'.format(
-                            term, hard_reqs[term], avail)
-                                for term, avail in failed_terms.items())
+                term, hard_reqs[term], avail)
+                            for term, avail in failed_terms.items())
             _log.error('hard resource requirements not met:\n%s', msg)
             raise ValueError('hard resource requirements not met')
         requirements = execreqs.get('requirements', {})
@@ -855,7 +856,7 @@ class AIPplatform(object):
         except ResourceError as exc:
             errmsg, failed_terms = exc.args
         msg = '\n'.join('  {}: {} ({})'.format(
-                         term, requirements.get(term, '<unset>'), avail)
+            term, requirements.get(term, '<unset>'), avail)
                         for term, avail in failed_terms.items())
         _log.error('%s:\n%s', errmsg, msg)
         raise ValueError(errmsg)
@@ -990,17 +991,16 @@ class AIPplatform(object):
                 # in agent-data dir
                 # Moved this to the top so that "agent-data" directory gets
                 # created in the beginning
-                #data_dir = self._get_agent_data_dir(agent_path_with_name)
+                # data_dir = self._get_agent_data_dir(agent_path_with_name)
 
                 for (root, directories, files) in os.walk(data_dir,
                                                           topdown=True):
                     for directory in directories:
                         self.set_acl_for_path("rwx", agent_user,
-                                                  os.path.join(root, directory))
+                                              os.path.join(root, directory))
                     for f in files:
                         self.set_acl_for_path("rwx", agent_user,
                                               os.path.join(root, f))
-
 
         if self.message_bus == 'rmq':
             rmq_user = get_fq_identity(agent_vip_identity, self.instance_name)
@@ -1037,11 +1037,11 @@ class AIPplatform(object):
         proc = execenv.process
         _log.info('agent %s has PID %s', agent_path_with_name, proc.pid)
         gevent.spawn(log_stream, 'agents.stderr', name, proc.pid, argv[0],
-                      log_entries('agents.log', name, proc.pid, logging.ERROR,
-                                  proc.stderr))
+                     log_entries('agents.log', name, proc.pid, logging.ERROR,
+                                 proc.stderr))
         gevent.spawn(log_stream, 'agents.stdout', name, proc.pid, argv[0],
-                   ((logging.INFO, line) for line in (l.splitlines() for l
-                      in proc.stdout)))
+                     ((logging.INFO, line) for line in (l.splitlines() for l
+                                                        in proc.stdout)))
 
         return self.agent_status(agent_uuid)
 
