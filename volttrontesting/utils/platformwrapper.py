@@ -954,7 +954,6 @@ class PlatformWrapper:
 
     def __install_agent_wheel__(self, wheel_file, start, vip_identity):
         with with_os_environ(self.env):
-            self.__wait_for_control_connection_to_exit__()
 
             self.logit("VOLTTRON_HOME SETTING: {}".format(
                 self.env['VOLTTRON_HOME']))
@@ -964,6 +963,7 @@ class PlatformWrapper:
                 cmd.extend(['--vip-identity', vip_identity])
 
             res = execute_command(cmd, env=env, logger=_log)
+            self.__wait_for_control_connection_to_exit__()
             assert res, "failed to install wheel:{}".format(wheel_file)
             agent_uuid = res.split(' ')[-2]
             self.logit(agent_uuid)
@@ -1035,7 +1035,6 @@ class PlatformWrapper:
         :return:
         """
         with with_os_environ(self.env):
-            self.__wait_for_control_connection_to_exit__()
             assert self.is_running(), "Instance must be running to install agent."
             assert agent_wheel or agent_dir, "Invalid agent_wheel or agent_dir."
             assert isinstance(startup_time, int), "Startup time should be an integer."
@@ -1084,9 +1083,10 @@ class PlatformWrapper:
                 # vctl install with start seem to have a auth issue. For now start after install
                 # if start:
                 #     cmd.extend(["--start"])
-
+                self.__wait_for_control_connection_to_exit__()
                 stdout = execute_command(cmd, logger=_log, env=self.env,
                                          err_prefix="Error installing agent")
+                self.__wait_for_control_connection_to_exit__()
 
                 # Because we are no longer silencing output from the install, the
                 # the results object is now much more verbose.  Our assumption is
@@ -1143,7 +1143,7 @@ class PlatformWrapper:
             disconnected = False
             timer_start = time.time()
             while not disconnected:
-                peers = self.dynamic_agent.vip.peerlist().get(timeout=20)
+                peers = self.dynamic_agent.vip.peerlist.peers_list
                 disconnected = CONTROL_CONNECTION not in peers
                 if disconnected:
                     break
@@ -1163,19 +1163,15 @@ class PlatformWrapper:
             if not self.is_running():
                 raise PlatformWrapperError("Instance must be running before starting agent")
 
-            self.__wait_for_control_connection_to_exit__()
-
             cmd = [self.vctl_exe, '--json']
             cmd.extend(['start', agent_uuid])
             result = execute_command(cmd, self.env)
-
             self.__wait_for_control_connection_to_exit__()
 
             # Confirm agent running
             cmd = [self.vctl_exe, '--json']
             cmd.extend(['status', agent_uuid])
             res = execute_command(cmd, env=self.env)
-
             result = jsonapi.loads(res)
             # 776 TODO: Timing issue where check fails
             time.sleep(3)
@@ -1184,12 +1180,9 @@ class PlatformWrapper:
             pidpos = res.index('[') + 1
             pidend = res.index(']')
             pid = int(res[pidpos: pidend])
-
             assert psutil.pid_exists(pid), \
                 "The pid associated with agent {} does not exist".format(pid)
-
             self.started_agent_pids.append(pid)
-
             self.__wait_for_control_connection_to_exit__()
 
             return pid
@@ -1197,7 +1190,6 @@ class PlatformWrapper:
     def stop_agent(self, agent_uuid):
         with with_os_environ(self.env):
             # Confirm agent running
-            self.__wait_for_control_connection_to_exit__()
 
             _log.debug("STOPPING AGENT: {}".format(agent_uuid))
 
@@ -1205,6 +1197,7 @@ class PlatformWrapper:
             cmd.extend(['stop', agent_uuid])
             res = execute_command(cmd, env=self.env, logger=_log,
                                   err_prefix="Error stopping agent")
+            self.__wait_for_control_connection_to_exit__()
             return self.agent_pid(agent_uuid)
 
     def list_agents(self):
@@ -1216,11 +1209,11 @@ class PlatformWrapper:
         """Remove the agent specified by agent_uuid"""
         with with_os_environ(self.env):
             _log.debug("REMOVING AGENT: {}".format(agent_uuid))
-            self.__wait_for_control_connection_to_exit__()
             cmd = [self.vctl_exe]
             cmd.extend(['remove', agent_uuid])
             res = execute_command(cmd, env=self.env, logger=_log,
                                   err_prefix="Error removing agent")
+            self.__wait_for_control_connection_to_exit__()
             pid = None
             try:
                 pid = self.agent_pid(agent_uuid)
@@ -1250,7 +1243,6 @@ class PlatformWrapper:
         :param agent_uuid:
         :return:
         """
-        self.__wait_for_control_connection_to_exit__()
         # Confirm agent running
         cmd = [self.vctl_exe]
         cmd.extend(['status', agent_uuid])
@@ -1280,6 +1272,7 @@ class PlatformWrapper:
         # ValueError: I/O operation on closed file
         except ValueError:
             pass
+        self.__wait_for_control_connection_to_exit__()
         return pid
 
     def build_agentpackage(self, agent_dir, config_file={}):
