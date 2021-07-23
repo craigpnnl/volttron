@@ -3244,9 +3244,6 @@ def main():
     if utils.is_volttron_running(volttron_home):
         opts.connection = ControlConnection(opts.vip_address)
 
-    with gevent.Timeout(opts.timeout):
-        return opts.func(opts)
-    
     try:
         with gevent.Timeout(opts.timeout):
             return opts.func(opts)
