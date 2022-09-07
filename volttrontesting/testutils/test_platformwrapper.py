@@ -167,7 +167,6 @@ def test_instance_writes_to_instances_file(volttron_instance):
     assert the_instance_entry['volttron-home'] == vi.volttron_home
 
 
-@pytest.mark.skip(reason="To test actions on github")
 @pytest.mark.wrapper
 def test_can_install_listener(volttron_instance: PlatformWrapper):
     vi = volttron_instance
@@ -336,21 +335,19 @@ def test_can_publish(volttron_instance):
     clear_messages()
     vi = volttron_instance
     agent = vi.build_agent()
-    #    gevent.sleep(0)
     agent.vip.pubsub.subscribe(peer='pubsub', prefix='test/world',
                                callback=onmessage).get(timeout=5)
-
-    agent_publisher = vi.build_agent()
-    #    gevent.sleep(0)
-    agent_publisher.vip.pubsub.publish(peer='pubsub', topic='test/world',
-                                       message='got data')
+    if vi.messagebus == 'rmq':
+        gevent.sleep(5)
+    volttron_instance.dynamic_agent.vip.pubsub.publish(peer='pubsub', topic='test/world',
+                                                       message='got data')
     # sleep so that the message bus can actually do some work before we
-    # eveluate the global messages.
-    gevent.sleep(0.1)
+    # evaluate the global messages.
+    gevent.sleep(1)
+    agent.core.stop()
     assert messages['test/world']['message'] == 'got data'
 
 
-@pytest.mark.skip(reason="To test actions on github")
 @pytest.mark.wrapper
 def test_can_install_multiple_listeners(volttron_instance):
     assert volttron_instance.is_running()
@@ -383,24 +380,9 @@ def test_can_install_multiple_listeners(volttron_instance):
                 print('COULDN"T REMOVE AGENT')
 
 
-def test_will_update_throws_typeerror():
-    # Note dictionary for os.environ must be string=string for key=value
-
-    to_update = dict(shanty=dict(holy="cow"))
-    #with pytest.raises(TypeError):
-    with with_os_environ(to_update):
-        print("Should not reach here")
-
-    to_update = dict(bogus=35)
-#    with pytest.raises(TypeError):
-    with with_os_environ(to_update):
-        print("Should not reach here")
-
-
 def test_will_update_environ():
     to_update = dict(farthing="50")
     with with_os_environ(to_update):
         assert os.environ.get("farthing") == "50"
 
     assert "farthing" not in os.environ
-
