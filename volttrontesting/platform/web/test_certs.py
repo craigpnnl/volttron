@@ -7,12 +7,12 @@ from volttron.platform.auth.certs import Certs, Subject, CertError
 from volttron.platform.agent.utils import get_platform_instance_name
 from volttrontesting.utils.platformwrapper import create_volttron_home
 from volttrontesting.utils import certs_utils
+from volttrontesting.utils.utils import is_on_path
 
-try:
-    import openssl
+HAS_OPENSSL = False
+
+if is_on_path("openssl"):
     HAS_OPENSSL = True
-except ImportError:
-    HAS_OPENSSL = False
 
 INSTANCE_NAME = "VC"
 PLATFORM_CONFIG = """
@@ -137,7 +137,7 @@ def test_create_root_ca(temp_volttron_home):
 
     private_key = certs.private_key_file("VC-root-ca")
     cert_file = certs.cert_file("VC-root-ca")
-    tls = test_certs_utils.TLSRepository(repo_dir=temp_volttron_home, openssl_cnffile="openssl.cnf", serverhost="FullyQualifiedIdentity")
+    tls = certs_utils.TLSRepository(repo_dir=temp_volttron_home, openssl_cnffile="openssl.cnf", serverhost="FullyQualifiedIdentity")
     assert tls.verify_ca_cert(private_key, cert_file)
 
 
@@ -164,7 +164,7 @@ def test_create_signed_cert_files(temp_volttron_home):
 @pytest.mark.skipif(not HAS_OPENSSL, reason="Requires openssl")
 def test_create_csr(temp_volttron_home):
     # Use TLS repo to create a CA
-    tls = test_certs_utils.TLSRepository(repo_dir=temp_volttron_home, openssl_cnffile="openssl.cnf", serverhost="FullyQualifiedIdentity")
+    tls = certs_utils.TLSRepository(repo_dir=temp_volttron_home, openssl_cnffile="openssl.cnf", serverhost="FullyQualifiedIdentity")
     tls.__create_ca__()
     certs_using_tls = Certs(temp_volttron_home)
 

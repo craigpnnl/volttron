@@ -14,6 +14,19 @@ from volttron.platform.agent import utils
 from volttron.platform.messaging import headers as headers_mod
 
 
+def is_on_path(executable: str) -> bool:
+    try:
+        response = utils.execute_command(["which", executable])
+        if response:
+            response = True
+        else:
+            response = False
+    except RuntimeError:
+        response = False
+
+    return response
+
+
 def is_running_in_container():
     # type: () -> bool
     """ Determines if we're running in an lxc/docker container. """
