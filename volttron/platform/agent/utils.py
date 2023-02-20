@@ -46,7 +46,6 @@ import subprocess
 import sys
 import warnings
 from pathlib import Path
-from typing import Callable
 
 try:
     HAS_SYSLOG = True
@@ -468,7 +467,8 @@ def vip_main(agent_class, identity=None, version='0.1', **kwargs):
             if not is_valid_identity(identity):
                 _log.warning('Deprecation warining')
                 _log.warning(
-                    f'All characters in {identity} are not in the valid set.')
+                    'All characters in {identity} are not in the valid set.'.
+                    format(idenity=identity))
 
         address = get_address()
         agent_uuid = os.environ.get('AGENT_UUID')
@@ -737,17 +737,12 @@ def watch_file(path: str, callback: Callable):
     if not file_path.is_absolute():
         file_path = Path(get_home()) / file_path
 
-    class Reloader(FileSystemEventHandler):
-
-        def on_closed(self, event):
-            """ Only called after a write to file has been closed
-            """
-            callback()
-
-    _log.debug(f"Watch file added for filename {file_path}")
+    dirname, filename = os.path.split(fullpath)
+    _log.info("Adding file watch for %s dirname=%s, filename=%s", fullpath,
+              get_home(), filename)
     observer = Observer()
-
-    observer.schedule(Reloader(), str(file_path))
+    observer.schedule(VolttronHomeFileReloader(filename, callback),
+                      path=get_home())
     observer.start()
     _log.debug("Added file watch for %s", path)
 
