@@ -1,0 +1,5 @@
+HOST_2030_5: full20305
+PORT: 8443
+CA_CERT: "~/tls/certs/ca.pem"
+ADMIN_CERT: "~/tls/certs/admin.pem"
+ADMIN_KEY: "~/tls/private/admin.pem"

@@ -16,6 +16,7 @@ from threading import Semaphore, Timer
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple, Union
 from uuid import uuid4
 
+import ieee_2030_5.utils as utils
 import ieee_2030_5.models as m
 import xsdata
 from blinker import Signal
@@ -26,6 +27,10 @@ _log_req_resp = logging.getLogger(f"{__name__}.req_resp")
 
 TimeType = int
 StrPath = Union[str, Path]
+
+
+def decimal_to_binary_hex(decimal: int) -> str:
+    return hex(decimal)[2:]
 
 
 @dataclass
@@ -168,16 +173,9 @@ class IEEE_2030_5_Client:
         self._usage_point_map: Dict[str, m.UsagePointList] = {}
         self._usage_point: Dict[str, m.UsagePoint] = {}
 
-        self._before_dcap_update_signal = Signal('before-dcap-request')
-        self._after_dcap_update_signal = Signal('before-dcap-request')
-        self._before_client_start_signal = Signal('before-client-start')
-        self._after_client_start_signal = Signal('after-client-start')
-
-        self._der_control_event_started_signal = Signal('der-control-event-started')
-        self._der_control_event_ended_signal = Signal('der-control-event-ended')
-
-        self._before_event_start_signal = Signal('before-event-start')
-        self._after_event_end_signal = Signal('after-event-end')
+        self.DERDefaultStarted = Signal("DERDefaultStarted")
+        self.DERControlStarted = Signal("DERControlStarted")
+        self.DERControlEnded = Signal("DERControlEnded")
 
         self._dcap_endpoint = device_capabilities_endpoint
 
@@ -188,9 +186,7 @@ class IEEE_2030_5_Client:
     def start(self):
         """Starts the client connection to the 2030.5 server configured during construction.
         """
-        self._before_client_start_signal.send(self)
         self._update_dcap_tree()
-        self._after_client_start_signal.send(self)
         TimerThread.tick.connect(self._tick)
 
     def _tick(self, timestamp: int):
@@ -203,24 +199,6 @@ class IEEE_2030_5_Client:
             for ts in self._timer_specs.values():
                 ts.trigger(timestamp)
             self._lock.release()
-
-    def der_control_event_started(self, fun: Callable):
-        self._der_control_event_started_signal.connect(fun)
-
-    def der_control_event_ended(self, fun: Callable):
-        self._der_control_event_ended_signal.connect(fun)
-
-    def before_dcap_update(self, fun: Callable):
-        self._before_dcap_update_signal.connect(fun)
-
-    def after_dcap_update(self, fun: Callable):
-        self._after_dcap_update_signal.connect(fun)
-
-    def after_client_start(self, fun: Callable):
-        self._after_client_start_signal.connect(fun)
-
-    def before_client_start(self, fun: Callable):
-        self._before_client_start_signal.connect(fun)
 
     @property
     def server_time(self) -> TimeType:
@@ -270,14 +248,14 @@ class IEEE_2030_5_Client:
             if not endpoint:
                 raise ValueError("Invalid device_capability_endpoint specified in constructor.")
 
-        self._before_dcap_update_signal.send(self)
+        # self._before_dcap_update_signal.send(self)
 
         # retrieve device capabilities from the server
         dcap: m.DeviceCapability = self.__get_request__(endpoint)
         if self._response_status != 200:
             raise RuntimeError(dcap)
 
-        self._after_dcap_update_signal.send(self)
+        #self._after_dcap_update_signal.send(self)
 
         if dcap.pollRate is None:
             dcap.pollRate = 900
@@ -494,14 +472,16 @@ class IEEE_2030_5_Client:
 
         return der_programs_list
 
-    def post_mirror_reading(self, reading: m.MirrorMeterReading) -> str:
+    def post_mirror_reading(self, href: str, reading: m.MirrorMeterReading) -> str:
         data = dataclass_to_xml(reading)
-        resp = self.__post__(reading.href, data=data)
+        resp = self.__post__(href, data=data)
 
         if not int(resp.status) >= 200 and int(resp.status) < 300:
-            _log.error(f"Posting to {reading.href}")
+            _log.error(f"Posting to {href}")
             _log.error(f"Response status: {resp.status}")
             _log.error(f"{resp.read().decode('utf-8')}")
+
+        _log.debug(f"Response headers from mirror post: {resp.headers}")
 
         return resp.headers['Location']
 
@@ -620,56 +600,150 @@ def __release_clients__():
 
 atexit.register(__release_clients__)
 
+
+class AdminClient:
+
+    def __init__(self,
+                 cafile: PathLike,
+                 server_hostname: str,
+                 keyfile: PathLike,
+                 certfile: PathLike,
+                 server_ssl_port: Optional[int] = 443,
+                 debug: bool = False,
+                 **kwargs):
+
+        self._debug = debug
+        if ":" in server_hostname:
+            self._server_hostname, self._server_port = server_hostname.split(":")
+        else:
+            self._server_hostname = server_hostname
+            self._server_port = server_ssl_port
+
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        #context.load_cert_chain(certfile=str(certfile), keyfile=str(keyfile))
+        context.load_verify_locations(cafile=str(cafile))
+        context.load_cert_chain(certfile=str(certfile), keyfile=str(keyfile))
+
+        self._connection = HTTPSConnection(host=self._server_hostname,
+                                           port=self._server_port,
+                                           context=context)
+
+        #self._session.cert = (str(keyfile), str(certfile))
+        #self._session.verify = str(cafile)
+
+    def get_url(self, from_admin: str, index: Optional[int] = None):
+        if from_admin.startswith("/"):
+            from_admin = from_admin[1:]
+        if index is not None:
+            from_admin = f"{from_admin}/{index}"
+        return f"/admin/{from_admin}"
+
+    def __get__(self, url: str, body=None, headers: dict = None):
+        if headers is None:
+            headers = {"Connection": "keep-alive", "keep-alive": "timeout=30, max=1000"}
+
+        if self._debug:
+            print(f"----> GET REQUEST")
+            print(f"url: {url} body: {body}")
+        self._connection.request(method="GET", url=url, body=body, headers=headers)
+        response = self._connection.getresponse()
+        response_data = response.read().decode("utf-8")
+        print(response.headers)
+
+        response_obj = None
+        try:
+            response_obj = xml_to_dataclass(response_data)
+            resp_xml = xml.dom.minidom.parseString(response_data)
+            if resp_xml and self._debug:
+                print(f"<---- GET RESPONSE")
+                print(f"{response_data}")    # toprettyxml()}")
+
+        except xsdata.exceptions.ParserError as ex:
+            if self._debug:
+                print(f"<---- GET RESPONSE")
+                print(f"{response_data}")
+            response_obj = response_data
+
+        return response_obj
+
+    def __close__(self):
+        self._connection.close()
+        self._connection = None
+
+    def get_enddevice_list(self, index: Optional[int] = None) -> m.EndDeviceList:
+        url = self.get_url("enddevices", index)
+        return self.__get__(url)
+
+    def get_enddevice(self, index: int) -> m.EndDevice:
+        ed_list = self.get_enddevice_list()
+        return ed_list.EndDevice[index]
+
+    def get_der_list(self, edev_index: int) -> m.DERList:
+        url = self.get_url(f"edev/{edev_index}/der")
+        return self.__get__(url)
+
+    def get_der(self, edev_index: int, der_index: int) -> m.DER:
+        url = self.get_url(f"edev/{edev_index}/der/{der_index}")
+        return self.__get__(url)
+
+    def get_der_program_list(self) -> m.DERProgramList:
+        uri = self.get_url("derp")
+        return self.__get__(uri)
+
+    def get_der_program(self, index: int) -> m.DERProgram:
+        return self.get_der_program_list().DERProgram[index]
+
+    def get_current_derp(self, edev_index: int, der_index: int) -> m.DERProgramList:
+        url = self.get_url(f"edev/{edev_index}/der/{der_index}/current_derp")
+        return self.__get__(url)
+
+    def get_usage_point_list(self) -> m.UsagePointList:
+        url = self.get_url("upt")
+        return self.__get__(url)
+
+    def get_mirror_usage_point_list(self) -> m.MirrorUsagePointList:
+        url = self.get_url("mup")
+        return self.__get__(url)
+
+
+# if __name__ == '__main__':
+#     SERVER_CA_CERT = Path("~/tls/certs/ca.crt").expanduser().resolve()
+#     KEY_FILE = Path("~/tls/private/dev1.pem").expanduser().resolve()
+#     CERT_FILE = Path("~/tls/certs/dev1.crt").expanduser().resolve()
+
+#     headers = {'Connection': 'Keep-Alive', 'Keep-Alive': "max=1000,timeout=30"}
+
+#     h = IEEE_2030_5_Client(cafile=SERVER_CA_CERT,
+#                            server_hostname="127.0.0.1",
+#                            server_ssl_port=8070,
+#                            keyfile=KEY_FILE,
+#                            certfile=CERT_FILE,
+#                            debug=True)
+#     # h2 = IEEE2030_5_Client(cafile=SERVER_CA_CERT, server_hostname="me.com", ssl_port=8000,
+#     #                        keyfile=KEY_FILE, certfile=KEY_FILE)
+#     dcap = h.device_capability()
+#     end_devices = h.end_devices()
+
+#     if not end_devices.all > 0:
+#         print("registering end device.")
+#         ed_href = h.register_end_device()
+#     my_ed = h.end_devices()
+
+# ed = h.end_devices()[0]
+# resp = h.request("/dcap", headers=headers)
+# print(resp)
+# resp = h.request("/dcap", headers=headers)
+# print(resp)
+#dcap = h.device_capability()
+# get device list
+#dev_list = h.request(dcap.EndDeviceListLink.href).EndDevice
+
+#ed = h.request(dev_list[0].href)
+#print(ed)
 #
-# ssl_context = ssl.create_default_context(cafile=str(SERVER_CA_CERT))
-#
-#
-# con = HTTPSConnection("me.com", 8000,
-#                       key_file=str(KEY_FILE),
-#                       cert_file=str(CERT_FILE),
-#                       context=ssl_context)
-# con.request("GET", "/dcap")
-# print(con.getresponse().read())
-# con.close()
+# print(dcap.mirror_usage_point_list_link)
+# # print(h.request(dcap.mirror_usage_point_list_link.href))
+# print(h.request("/dcap", method="post"))
 
-if __name__ == '__main__':
-    SERVER_CA_CERT = Path("~/tls/certs/ca.crt").expanduser().resolve()
-    KEY_FILE = Path("~/tls/private/dev1.pem").expanduser().resolve()
-    CERT_FILE = Path("~/tls/certs/dev1.crt").expanduser().resolve()
-
-    headers = {'Connection': 'Keep-Alive', 'Keep-Alive': "max=1000,timeout=30"}
-
-    h = IEEE_2030_5_Client(cafile=SERVER_CA_CERT,
-                           server_hostname="127.0.0.1",
-                           server_ssl_port=8070,
-                           keyfile=KEY_FILE,
-                           certfile=CERT_FILE,
-                           debug=True)
-    # h2 = IEEE2030_5_Client(cafile=SERVER_CA_CERT, server_hostname="me.com", ssl_port=8000,
-    #                        keyfile=KEY_FILE, certfile=KEY_FILE)
-    dcap = h.device_capability()
-    end_devices = h.end_devices()
-
-    if not end_devices.all > 0:
-        print("registering end device.")
-        ed_href = h.register_end_device()
-    my_ed = h.end_devices()
-
-    # ed = h.end_devices()[0]
-    # resp = h.request("/dcap", headers=headers)
-    # print(resp)
-    # resp = h.request("/dcap", headers=headers)
-    # print(resp)
-    #dcap = h.device_capability()
-    # get device list
-    #dev_list = h.request(dcap.EndDeviceListLink.href).EndDevice
-
-    #ed = h.request(dev_list[0].href)
-    #print(ed)
-    #
-    # print(dcap.mirror_usage_point_list_link)
-    # # print(h.request(dcap.mirror_usage_point_list_link.href))
-    # print(h.request("/dcap", method="post"))
-
-    # tl = h.timelink()
-    #print(IEEE2030_5_Client.clients)
+# tl = h.timelink()
+#print(IEEE2030_5_Client.clients)

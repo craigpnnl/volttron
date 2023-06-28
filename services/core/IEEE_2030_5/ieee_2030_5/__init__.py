@@ -10,7 +10,7 @@ from xsdata.formats.dataclass.parsers.xml import XmlParser
 from xsdata.formats.dataclass.serializers import XmlSerializer
 from xsdata.formats.dataclass.serializers.config import SerializerConfig
 
-__xml_context__ = XmlContext()
+__xml_context__ = XmlContext(class_type="pydantic")
 __parser_config__ = ParserConfig(fail_on_unknown_attributes=False,
                                  fail_on_unknown_properties=False)
 __xml_parser__ = XmlParser(config=__parser_config__, context=__xml_context__)

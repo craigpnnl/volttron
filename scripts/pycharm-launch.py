@@ -92,78 +92,97 @@ if not parsed.no_config:
             sys.exit()
         os.environ['AGENT_CONFIG'] = path_found
 
-volttron_home = os.environ.get('VOLTTRON_HOME')
+volttron_remote = os.environ.get('VOLTTRON_REMOTE')
 
-if not volttron_home:
-    os.environ['VOLTTRON_HOME'] = os.path.abspath(
-        os.path.expandvars(os.path.join(os.path.expanduser("~"), '.volttron')))
+if volttron_remote:
+    # require vip address, serverkey, publickey and secretkey
+    publickey = os.environ.get("AGENT_PUBLICKEY")
+    assert publickey, "AGENT_PUBLICKEY must be set in environment"
+    secretkey = os.environ.get("AGENT_SECRETKEY")
+    assert secretkey, "AGENT_SECRETKEY must be set in environment"
+    serverkey = os.environ.get("VOLTTRON_SERVERKEY")
+    assert serverkey, "VOLTTRON_SERVERKEY must be set in environment"
+    vip_address = os.environ.get("VOLTTRON_VIP_ADDRESS")
+    assert vip_address, "VOLTTRON_VIP_ADDRESS must be set in environment"
+    vip_identity = os.environ.get("AGENT_VIP_IDENTITY")
+    assert vip_identity, "AGENT_VIP_IDENTITY must be set in environment"
+    
+    runpy.run_module(mod_name, run_name="__main__")
+    
+else:
+        
     volttron_home = os.environ.get('VOLTTRON_HOME')
 
-# Now register the
-agent_identity = os.environ.get('AGENT_VIP_IDENTITY')
+    if not volttron_home:
+        os.environ['VOLTTRON_HOME'] = os.path.abspath(
+            os.path.expandvars(os.path.join(os.path.expanduser("~"), '.volttron')))
+        volttron_home = os.environ.get('VOLTTRON_HOME')
 
-if not agent_identity:
-    sys.stderr.write("AGENT_VIP_IDENTITY MUST be set in environment\n")
-    sys.exit(10)
+    # Now register the
+    agent_identity = os.environ.get('AGENT_VIP_IDENTITY')
 
-valid_chars = "_.-%s%s" % (string.ascii_letters, string.digits)
-
-for c in agent_identity:
-    if c not in valid_chars:
-        sys.stderr.write("Invalid character found in AGENT_VIP_IDENTITY\n")
-        sys.stderr.write("Valid characters are:\n\t{}\n".format(valid_chars))
-        write_required_statement()
+    if not agent_identity:
+        sys.stderr.write("AGENT_VIP_IDENTITY MUST be set in environment\n")
         sys.exit(10)
 
-if agent_identity:
-    new_dir = os.path.join(volttron_home, 'keystores', agent_identity)
-    if not os.path.exists(new_dir):
-        os.makedirs(new_dir)
-        try:
-            output = subprocess.check_output(['vctl', 'auth', 'keypair'],
-                                             env=os.environ.copy(),
-                                             universal_newlines=True,
-                                             stderr=subprocess.STDOUT)
-        except subprocess.CalledProcessError as e:
-            sys.stderr.write("Couldn't get key pair for identity: {}\n".format(
-                agent_identity))
-            sys.stderr.write("Call was:\n\tvctl auth keypair\n")
-            sys.stderr.write("Output of command: {}".format(e.output))
-            sys.stderr.write("Your environment might not be setup correctly!")
-            os.rmdir(new_dir)
+    valid_chars = "_.-%s%s" % (string.ascii_letters, string.digits)
+
+    for c in agent_identity:
+        if c not in valid_chars:
+            sys.stderr.write("Invalid character found in AGENT_VIP_IDENTITY\n")
+            sys.stderr.write("Valid characters are:\n\t{}\n".format(valid_chars))
             write_required_statement()
-            sys.exit(20)
-        else:
-            keystore_file = os.path.join(new_dir, "keystore.json")
-            json_obj = jsonapi.loads(output)
-            with open(keystore_file, 'w') as fout:
-                fout.write(output)
+            sys.exit(10)
 
-        pubkey = json_obj['public']
-        try:
-            params = [
-                'vctl', 'auth', 'add', '--credentials', "{}".format(pubkey),
-                '--user_id', agent_identity, '--capabilities',
-                "edit_config_store", '--comments',
-                "Added from pycharm-launch.py script."
-            ]
-            output = subprocess.check_output(params,
-                                             env=os.environ.copy(),
-                                             universal_newlines=True)
-        except subprocess.CalledProcessError as e:
-            sys.stderr.write(str(e))
-            sys.stderr.write("Command returned following output: {}".format(
-                e.output))
-            shutil.rmtree(new_dir)
-            sys.stderr.write(
-                "Couldn't authenticate agent id: {}\n".format(agent_identity))
-            sys.stderr.write("Call was: {}\n".format(params))
-            sys.stderr.write("Your environment might not be setup correctly!")
-            write_required_statement()
-            sys.exit(20)
+    if agent_identity:
+        new_dir = os.path.join(volttron_home, 'keystores', agent_identity)
+        if not os.path.exists(new_dir):
+            os.makedirs(new_dir)
+            try:
+                output = subprocess.check_output(['vctl', 'auth', 'keypair'],
+                                                env=os.environ.copy(),
+                                                universal_newlines=True,
+                                                stderr=subprocess.STDOUT)
+            except subprocess.CalledProcessError as e:
+                sys.stderr.write("Couldn't get key pair for identity: {}\n".format(
+                    agent_identity))
+                sys.stderr.write("Call was:\n\tvctl auth keypair\n")
+                sys.stderr.write("Output of command: {}".format(e.output))
+                sys.stderr.write("Your environment might not be setup correctly!")
+                os.rmdir(new_dir)
+                write_required_statement()
+                sys.exit(20)
+            else:
+                keystore_file = os.path.join(new_dir, "keystore.json")
+                json_obj = jsonapi.loads(output)
+                with open(keystore_file, 'w') as fout:
+                    fout.write(output)
 
-if not parsed.silence:
-    sys.stdout.write("For your information (-s) to not print this message.")
-    write_required_statement(sys.stdout)
+            pubkey = json_obj['public']
+            try:
+                params = [
+                    'vctl', 'auth', 'add', '--credentials', "{}".format(pubkey),
+                    '--user_id', agent_identity, '--capabilities',
+                    "edit_config_store", '--comments',
+                    "Added from pycharm-launch.py script."
+                ]
+                output = subprocess.check_output(params,
+                                                env=os.environ.copy(),
+                                                universal_newlines=True)
+            except subprocess.CalledProcessError as e:
+                sys.stderr.write(str(e))
+                sys.stderr.write("Command returned following output: {}".format(
+                    e.output))
+                shutil.rmtree(new_dir)
+                sys.stderr.write(
+                    "Couldn't authenticate agent id: {}\n".format(agent_identity))
+                sys.stderr.write("Call was: {}\n".format(params))
+                sys.stderr.write("Your environment might not be setup correctly!")
+                write_required_statement()
+                sys.exit(20)
 
-runpy.run_module(mod_name, run_name="__main__")
+    if not parsed.silence:
+        sys.stdout.write("For your information (-s) to not print this message.")
+        write_required_statement(sys.stdout)
+
+    runpy.run_module(mod_name, run_name="__main__")

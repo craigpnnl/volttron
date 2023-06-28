@@ -2,81 +2,182 @@
 cacertfile: ~/tls/certs/ca.pem
 keyfile: ~/tls/private/dev1.pem
 certfile: ~/tls/certs/dev1.pem
-server_hostname: 127.0.0.1
+server_hostname: full20305
+
+# SSL defaults to 443
+server_ssl_port: 8443
+
 # the pin number is used to verify the server is the correct server
 pin: 111115
+
+# VOLTTRON specific parameters
+volttron_address: tcp://127.0.0.1:22916
+volttron_serverkey: 3cW4_uELYPXj1PtRKUTBBF4JXXhYnytieFdUIbVR93g
+agent_publickey: B2C_0eWYkpvZb2BGwGSxu7QsoOpDxUtDenIHypaTuGQ
+agent_secretkey: TCN6b9RsmfSRuayD-VrOdqEM30qZjGvqIOdH3uZolv4
+
 
 # Log the request and responses from the server.
 log_req_resp: true
 
-# SSL defaults to 443
-server_ssl_port: 8443
+# A list of reading types available for use within the point mapping.
+types: config://types.csv
+
 # http port defaults to none
 #server_http_port: 8080
 
-MirrorUsagePointList:
-  # MirrorMeterReading based on Table E.2 IEEE Std 2030.5-18
-  # note the mRID in the MirrorMeterReading is the same that is in the
-  #      MirrorUsagePoint.
-  - subscription_point: p_ac
-    mRID: 5509D69F8B3535950000000000009182
-    description: DER Inverter Real Power
-    roleFlags: 49
-    serviceCategoryKind: 0
-    status: 0
-    MirrorMeterReading:
-      mRID: 5509D69F8B3535950000000000009182
-      description: Real Power(W) Set
-      ReadingType:
-        accumulationBehavior: 12
-        commodity: 1
-        dataQualifier: 2
-        intervalLength: 300
-        powerOfTenMultiplier: 0
-        uom: 38
-  - subscription_point: q_ac
-    mRID: 5509D69F8B3535950000000000009184
-    description: DER Inverter Reactive Power
-    roleFlags: 49
-    serviceCategoryKind: 0
-    status: 0
-    MirrorMeterReading:
-      mRID: 5509D69F8B3535950000000000009184
-      description: Reactive Power(VAr) Set
-      ReadingType:
-        accumulationBehavior: 12
-        commodity: 1
-        dataQualifier: 2
-        intervalLength: 300
-        powerOfTenMultiplier: 0
-        uom: 38
-
 # publishes on the following subscriptions will
 # be available to create and POST readings to the
-# 2030.5 server.
+# 2030.5 server.  In order not to clash we name the subscriptions
+# and reference them in the mirror_usage_points section.
 subscriptions:
-  - devices/inverter1/all
+  - name: BESS
+    # all topic to subscribe to
+    topic: devices/PNNL/SEB/BESS/all
+    # point mapping from the device to the 2030.5 server.
+    mapping: config://bess.csv
 
-# Nameplate ratings for this der client will be put to the
-# server during startup of the system.
-DERCapability:
-  # modesSupported is a HexBinary31 representation of DERControlType
-  # See Figure B.34 DER info types for information
-  # conversion in python is as follows
-  #   "{0:08b}".format(int("500040", 16))
-  #   '10100000000000001000000'  # This is a bitmask
-  # to generate HexBinary
-  #   hex(int('10100000000000001000000', 2))
-  #   0x500040
-  modesSupported: 500040
-  rtgMaxW:
-    multiplier: 0
-    value: 0
-  type: 0
+# The serial number of the device_info is used to generate
+# mrids for the mirror usage points if none is specified in the
+# mapping file.
+#
+# See IEEE Std 2030.5-2018 Figure Figure B.34—DER info types and mapping
+device_info:
+  mfDate: 2023-01-01T00:00:00Z
+  mfInfo: NORTHERN RELIABILITY
+  # The manufacturer’s IANA Enterprise Number from 
+  # https://www.iana.org/assignments/enterprise-numbers/ Northern Reliability
+  # does not have one so we are using 9876543210
+  #
+  # This number is important because it is used when mrids are generated for
+  # mirror usage points and readings.  (Note that you can specify mrids in 
+  # the point mapping)
+  mfID: 9876543210
+  mfModel: BESS-220
+  mfSerNum: SC200-2111002
+  swVer: 1.0
+  
+  # PowerSourceType can be one of the following
+  # 0 - none
+  # 1 - mains
+  # 2 - battery
+  # 3 - local generation
+  # 4 - emergency
+  # 5 - unknown
+  primaryPower: 2
+  # seconds
+  pollRate: 900
 
-DERSettings:
-  modesEnabled: 100000
-  setGradW: 0
-  setMaxW:
-    multiplier: 0
-    value: 0
+  # To create the bitmap for functionsImplemented use IEEE Std 2030.5-2018
+  # Figure B.15—DeviceInformation functionsImplemented bitmap
+  # 
+  # Enter the 21-bit binary number for the functionsImplemented
+  functionsImplemented: "101101111010001000001"
+
+  #
+  # functionsImplemented: HexBinary64 [0..1]
+  # gpsLocation: GPSLocationType [0..1]
+  # lFDI: HexBinary160
+  # mfDate: TimeType
+  # mfHwVer: String32
+  # mfID: PENType
+  # mfInfo: String32 [0..1]
+  # mfModel: String32
+  # mfSerNum: String32
+  # primaryPower: PowerSourceType
+  # secondaryPower: PowerSourceType
+  # swActTime: TimeType
+  # swVer: String32
+  # pollRate: UInt32 [0..1] = 900
+
+
+# The following entries are for DERCapability, DERSettings, and DERAvailability.
+# 
+# See IEEE Std 2030.5-2018 Figure Figure B.34—DER info types and mapping
+# to IEEE Std 1547-2018
+#
+# For DERCapabilities, consult your DER vendor for the correct values for max and
+# mins to use.  These are usually hard coded by the vendor for protecting the equipment
+# and/or customers.
+#
+# For each default value in the DERCapability, if overwritable there will be
+# a corresponding DERSetting that is the "runtime" value.
+der_capability:
+  # See DERControlType from IEEE Std 2030.5-2018 Figure 34-DER info types
+  modesSupported: "1111111100000000"
+  rtgMaxChargeRateW:
+    multiplier: 10
+    value: 100
+  rtgMaxDischargeRateW:
+    multiplier: 10
+    value: 100
+    
+  # modesSupported: DERControlType
+  # rtgAbnormalCategory: UInt8 [0..1]
+  # rtgMaxA: CurrentRMS [0..1]
+  # rtgMaxAh: AmpereHour [0..1]
+  # rtgMaxChargeRateVA: ApparentPower [0..1]
+  # rtgMaxChargeRateW: ActivePower [0..1]
+  # rtgMaxDischargeRateVA: ApparentPower [0..1]
+  # rtgMaxDischargeRateW: ActivePower [0..1]
+  # rtgMaxV: VoltageRMS [0..1]
+  # rtgMaxVA: ApparentPower [0..1]
+  # rtgMaxVar: ReactivePower [0..1]
+  # rtgMaxVarNeg: ReactivePower [0..1]
+  # rtgMaxW: ActivePower
+  # rtgMaxWh: WattHour [0..1]
+  # rtgMinPFOverExcited: PowerFactor [0..1]
+  # rtgMinPFUnderExcited: PowerFactor [0..1]
+  # rtgMinV: VoltageRMS [0..1]
+  # rtgNormalCategory: UInt8 [0..1]
+  # rtgOverExcitedPF: PowerFactor [0..1]
+  # rtgOverExcitedW: ActivePower [0..1]
+  # rtgReactiveSusceptance: ReactiveSusceptance [0..1]
+  # rtgUnderExcitedPF: PowerFactor [0..1]
+  # rtgUnderExcitedW: ActivePower [0..1]
+  # rtgVNom: VoltageRMS [0..1]
+  # type: DERType
+
+der_settings:
+  # Only enable charge and discharge modes
+  modesEnabled: "1100000000000000"
+
+
+  # modesEnabled: DERControlType [0..1]
+  # setESDelay: UInt32 [0..1]
+  # setESHighFreq: UInt16 [0..1]
+  # setESHighVolt: Int16 [0..1]
+  # setESLowFreq: UInt16 [0..1]
+  # setESLowVolt: Int16 [0..1]
+  # setESRampTms: UInt32 [0..1]
+  # setESRandomDelay: UInt32 [0..1]
+  # setGradW: UInt16
+  # setMaxA: CurrentRMS [0..1]
+  # setMaxAh: AmpereHour [0..1]
+  # setMaxChargeRateVA: ApparentPower [0..1]
+  # setMaxChargeRateW: ActivePower [0..1]
+  # setMaxDischargeRateVA: ApparentPower [0..1]
+  # setMaxDischargeRateW: ActivePower [0..1]
+  # setMaxV: VoltageRMS [0..1]
+  # setMaxVA: ApparentPower [0..1]
+  # setMaxVar: ReactivePower [0..1]
+  # setMaxVarNeg: ReactivePower [0..1]
+  # setMaxW: ActivePower
+  # setMaxWh: WattHour [0..1]
+  # setMinPFOverExcited: PowerFactor [0..1]
+  # setMinPFUnderExcited: PowerFactor [0..1]
+  # setMinV: VoltageRMS [0..1]
+  # setSoftGradW: UInt16 [0..1]
+  # setVNom: VoltageRMS [0..1]
+  # setVRef: VoltageRMS [0..1]
+  # setVRefOfs: VoltageRMS [0..1]
+  # updatedTime: TimeType
+
+# der_availability:
+#   # availabilityDuration: UInt32 [0..1]
+#   # maxChargeDuration: UInt32 [0..1]
+#   # readingTime: TimeType
+#   # reserveChargePercent: PerCent [0..1]
+#   # reservePercent: PerCent [0..1]
+#   # statVarAvail: ReactivePower [0..1]
+#   # statWAvail: ActivePower [0..1]

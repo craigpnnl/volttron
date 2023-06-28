@@ -69,7 +69,7 @@ fi
 
 volttron-pkg configure "$WHEEL" "$CONFIG"
 
-volttron-ctl upgrade "$AGENT_VIP_IDENTITY" "$WHEEL" --tag="$TAG"
+volttron-ctl install "$AGENT_VIP_IDENTITY" "$WHEEL" --tag="$TAG"
 
 if [ -z "$NO_START" ]; then
   echo "Starting agent! $START"

@@ -1,4 +1,4 @@
-# Copyright 2022 Battelle Memorial Institute
+# Copyright 2023 Battelle Memorial Institute
 #
 # Licensed under the Apache License, Version 2.0 (the "License"); you may not
 # use this file except in compliance with the License. You may obtain a copy
@@ -12,17 +12,20 @@
 # License for the specific language governing permissions and limitations
 # under the License.
 from __future__ import annotations
+from dataclasses import dataclass, field
 
 import logging
 import sys
 from datetime import datetime
 from pathlib import Path
 from pprint import pformat
-from typing import Dict, List
+import time
+from typing import Any, Dict, List, Optional
 
 import ieee_2030_5.models as m
 from ieee_2030_5 import AllPoints
 from ieee_2030_5.client import IEEE_2030_5_Client
+from ieee_2030_5.utils import is_binary, binary_to_binary_hex, decimal_to_binary_hex, is_hex
 
 try:    # for modular
     from volttron import utils
@@ -46,66 +49,334 @@ utils.setup_logging()
 _log = logging.getLogger(__name__)
 
 
+@dataclass
+class VolttronCredentials:
+    address: str
+    identity: str
+    publickey: str
+    secretkey: str
+    serverkey: str
+
+    @staticmethod
+    def from_config(config: Dict[str, Any]) -> VolttronCredentials:
+        return VolttronCredentials(address=config.pop("volttron_address"),
+                                   identity=config.get("identity", "inverter"),
+                                   publickey=config.pop("agent_publickey"),
+                                   secretkey=config.pop("agent_secretkey"),
+                                   serverkey=config.pop("volttron_serverkey"))
+
+
+@dataclass
+class Subscription:
+    topic: str
+    name: str
+    mapping: Dict[str, PointMapping] = field(default_factory=dict)
+
+    @staticmethod
+    def from_config(config: List[Dict[str, str]]) -> List[Subscription]:
+        subscriptions: List[Subscription] = []
+        for sub in config:
+            subscription = Subscription(topic=sub['topic'], name=sub['name'])
+            if subscription.name in subscriptions:
+                raise ValueError(f"Duplicate subscription name {subscription.name}")
+            if subscription.topic in subscriptions:
+                raise ValueError(f"Duplicate subscription topic {subscription.topic}")
+
+            for mapping in sub.get('mapping', []):
+                subscription.mapping[mapping['Point Name']] = PointMapping.from_config(mapping)
+
+            subscriptions.append(subscription)
+
+        return subscriptions
+
+
+@dataclass
+class PointMapping:
+    point_name: str
+    description: str
+    multiple: Optional[float] = None
+    mrid: Optional[str] = None
+    type_index: Optional[str] = None
+    der_control: Optional[str] = None
+
+    @staticmethod
+    def from_config(config: Dict[str, str]) -> PointMapping:
+        try:
+            multiple = int(config.get('Multiple'))
+        except (ValueError, TypeError):
+            multiple = None
+
+        return PointMapping(point_name=config['Point Name'],
+                            description=config['Description'],
+                            multiple=multiple,
+                            mrid=config.get('MRID'),
+                            type_index=config.get('Type Index'),
+                            der_control=config.get('DER Control'))
+
+
 class IEEE_2030_5_Agent(Agent):
     """
     IEEE_2030_5_Agent
     """
 
     def __init__(self, config_path: str, **kwargs):
-        super().__init__(**kwargs)
-        _log.debug("vip_identity: " + self.core.identity)
-
         config = utils.load_config(config_path)
 
-        self._cacertfile = Path(config['cacertfile']).expanduser()
-        self._keyfile = Path(config['keyfile']).expanduser()
-        self._certfile = Path(config['certfile']).expanduser()
-        self._pin = config['pin']
-        self._log_req_resp = bool(config.get('log_req_resp', False))
-        self._subscriptions = config["subscriptions"]
-        self._server_hostname = config["server_hostname"]
+        # The credentials are loaded and used to connect the
+        # volttron client to the server.  This has to be done
+        # before the base constructor is called, becuase the
+        # connection to the server is made in the base constructor.
+        creds = VolttronCredentials.from_config(config)
+        kwargs.update(creds.__dict__)
+
+        super().__init__(**kwargs)
+
+        self._credentials = creds
+
+        self._server_hostname = config.pop('server_hostname')
         self._server_ssl_port = config.get("server_ssl_port", 443)
-        self._server_http_port = config.get("server_http_port", None)
-        self._mirror_usage_point_list = config.get("MirrorUsagePointList", [])
-        self._der_capabilities_info = config.get("DERCapability")
-        self._der_settings_info = config.get("DERSettings")
-        self._der_status_info = config.get("DERStatus")
-        self._default_config = {
-            "subscriptions": self._subscriptions,
-            "MirrorUsagePointList": self._mirror_usage_point_list
-        }
-        self._server_usage_points: m.UsagePointList
 
-        self._client = IEEE_2030_5_Client(cafile=self._cacertfile,
-                                          server_hostname=self._server_hostname,
-                                          keyfile=self._keyfile,
-                                          certfile=self._certfile,
-                                          server_ssl_port=self._server_ssl_port,
-                                          pin=self._pin,
-                                          log_req_resp=self._log_req_resp)
+        # The 2030.5 protocol requies a certificate to be used for a
+        # secure connection.  The cafile, keyfile, and certfile are
+        # required parameters in the configuration file.
+        self._cacertfile: Path = Path(config.pop('cacertfile')).expanduser().absolute()
+        self._keyfile: Path = Path(config.pop('keyfile')).expanduser().absolute()
+        self._certfile: Path = Path(config.pop('certfile')).expanduser().absolute()
 
-        # Hook up events so we can respond to them appropriately
-        self._client.der_control_event_started(self._control_event_started)
-        self._client.der_control_event_ended(self._control_event_ended)
+        for path in [self._cacertfile, self._keyfile, self._certfile]:
+            if not path.exists():
+                raise ValueError(f"File {path} does not exist")
 
-        try:
-            self._client.start()
-        except ConnectionRefusedError:
-            _log.error(f"Could not connect to server {self._server_hostname} agent exiting.")
-            sys.exit(1)
-        _log.info(self._client.enddevice)
-        assert self._client.enddevice
-        self._point_to_reading_set: Dict[str, str] = {}
+        # A pin is required to verify that the server is the correct one.
+        # During registration check the server will respond with the pin and
+        # the 2030.5 client will verify that the pin matches.
+        self._pin = config.pop('pin')
+
+        # Read only information provided by the configuration
+        device_info = config.pop('device_info')
+        device_info['mfDate'] = int(time.mktime(device_info['mfDate'].timetuple()))
+
+        self._device_info: m.DeviceInformation = m.DeviceInformation(**device_info)
+
+        # if the mfID is not set then we throw an error because we utilize this
+        # to dynamically generate mrids for mirror usage points and readings.
+        if not self._device_info.mfID:
+            raise ValueError("mfID must be set in device_info")
+
+        # Require modesSupported in device capabilities.
+        self._der_capability = m.DERCapability(**config.pop('der_capability'))
+        if not is_binary(self._der_capability.modesSupported) and \
+            len(self._der_capability.modesSupported) != 16:
+            raise ValueError("der_capability.modesSupported must be 16-bit binary string")
+
+        self._der_capability.modesSupported = binary_to_binary_hex(
+            self._der_capability.modesSupported)
+
+        # Require modesEnabled in device settings.
+        self._der_settings = m.DERSettings(**config.get('der_settings'))
+        if not is_binary(self._der_settings.modesEnabled) and \
+            len(self._der_settings.modesEnabled) != 16:
+            raise ValueError("der_settings.modesEnabled must be 16-bit binary string")
+
+        self._subscriptions: List[Subscription] = []
         self._mirror_usage_points: Dict[str, m.MirrorUsagePoint] = {}
-        self._mup_readings: Dict[str, m.MirrorMeterReading] = {}
+
+        self._default_config = config
+
+        self._server_usage_points: m.UsagePointList = m.UsagePointList()
+
+        self._client: IEEE_2030_5_Client = None
         self._mup_pollRate: int = 60
-        self._times_published: Dict[str, int] = {}
+
+        self._types_config: Dict[str, Any] = {}
 
         # Set a default configuration to ensure that self.configure is called immediately to setup
         # the agent.
         self.vip.config.set_default("config", self._default_config)
         # Hook self.configure up to changes to the configuration file "config".
         self.vip.config.subscribe(self.configure, actions=["NEW", "UPDATE"], pattern="config")
+
+    def configure(self, config_name: str, action: str, contents: Dict[str, Any]):
+        """The `configure` method is called whenever a change to the `config` store entry is made.
+        
+        The `config` store for this agent is modified whenever the initial configuration is changed or
+        when the referenced `types` or `subscriptions` configuration files are changed.
+        
+        The contents will be similar to the following:
+        
+        .. code-block::json
+        
+            {
+                "server_ssl_port": 8443,
+                "log_req_resp": true,
+                "types": [
+                    {
+                        "Index": "0",
+                        "accumulationBehaviour": "12",
+                        "commodity": "1",
+                        "dataQualifier": "0",
+                        "flowDirection": "19",
+                        "kind": "37",
+                        "powerOfTenMultiplier": "0",
+                        "uom": "63"
+                    }
+                ],
+                "subscriptions": [
+                    {
+                        "name": "BESS",
+                        "topic": "devices/PNNL/SEB/BESS/all",
+                        "mapping": [
+                            {
+                                "Point Name": "INV_REAL_PWR",
+                                "Description": "Inverter Real Power",
+                                "Multiple": "",
+                                "Transform": "scale(10)",
+                                "MRID": "",
+                                "Type Index": "0",
+                                "DER Control": "",
+                                "Notes": "2030.5 is in Watts"
+                            },
+                            {
+                                "Point Name": "INV_REAC_PWR",
+                                "Description": "Inverter Reactive Power",
+                                "Multiple": "",
+                                "Transform": "scale(100)",
+                                "MRID": "",
+                                "Type Index": "",
+                                "DER Control": "",
+                                "Notes": "2030.5 is in vars"
+                            }
+                        ]
+                    }
+                ],
+                "der_settings": {
+                    "modesEnabled": "11000000000000000"
+                }
+            }
+        
+        
+        @param config_name: 
+            The name of the configuration file that was changed. In this case it will be config always.
+        @param action: 
+            The action that caused the configuration to change. This will be either NEW or UPDATE.
+        @param contents: 
+            The contents of the configuration file that was changed.
+        """
+        _log.debug(f"Updating configuration store {self.core.identity}.{config_name}")
+        config = self._default_config.copy()
+        config.update(contents)
+
+        try:
+            # The client configuration for connecting to the server is checked in the constructor so we don't
+            # check it again here, we just connect to the server and start the 2030.5 timers.
+            if self._client is None:
+                self._client = IEEE_2030_5_Client(cafile=self._cacertfile,
+                                                  server_hostname=self._server_hostname,
+                                                  keyfile=self._keyfile,
+                                                  certfile=self._certfile,
+                                                  server_ssl_port=self._server_ssl_port,
+                                                  pin=self._pin)
+                self._client.start()
+
+            # Populate the types that the Readings will use for references.
+            new_types = {}
+            for row in config.get('types'):
+                index = row.pop('Index')
+                new_types[index] = m.ReadingType(**row)
+
+            self._types_config = new_types
+
+            # Populate the subscriptions that the agent will use to create MirrorUsagePoints and
+            # MirrorMeterReadings.
+            subscriptions = Subscription.from_config(config['subscriptions'])
+
+            # Each subscription has a list points associated with the subscription.  We need
+            # to loop over these points and create MirrorUsagePoints and associated MirrorMeterReadings
+            # form the points.
+            mirror_usage_points: Dict[str, m.MirrorUsagePoint] = {}
+
+            for index, subscription in enumerate(subscriptions):
+                # Create a mirror usage point for each subscription
+                mirror_usage_point = m.MirrorUsagePoint()
+                mirror_usage_points[subscription.name] = mirror_usage_point
+                mirror_usage_point.MirrorMeterReading = []
+
+                for ptindex, point in enumerate(subscription.mapping.values()):
+                    # Only create a mirrorusage point if the required data is available
+                    if not point.description or not point.description.strip():
+                        continue
+
+                    # MRID will be generated if not provided in the configuration file.  It
+                    # is configured based upon the manufacturer's id and the index of the point.
+                    if not mirror_usage_point.mRID:
+                        mirror_usage_point.mRID = str(
+                            self._device_info.mfID) + decimal_to_binary_hex(index)
+                        mirror_usage_point.deviceLFDI = self._client.enddevice.lFDI
+
+                    # If the type_index is not specified then that is ok, but if it is
+                    # then it must have been defined in the `types` configuration.
+                    if point.type_index and point.type_index not in self._types_config:
+                        raise ValueError(
+                            f"Type Index {point.type_index} not found in types configuration")
+
+                    # Create a new MirrorMeterReading for each point in the subscription
+                    # and add it to the mup_readings dictionary.
+                    #
+                    # Note we are extending the mirror usage point's mRID with a second ptindex so the mRID of
+                    # the MirrorMeterReading.mRID is unique.
+                    mmr = m.MirrorMeterReading(mRID=mirror_usage_point.mRID +
+                                               decimal_to_binary_hex(ptindex),
+                                               description=point.description,
+                                               ReadingType=self._types_config[point.type_index]
+                                               if point.type_index else None,
+                                               MirrorReadingSet=[])
+                    rs = m.MirrorReadingSet(mRID=mmr.mRID,
+                                            timePeriod=m.DateTimeInterval(
+                                                start=int(round(datetime.utcnow().timestamp())),
+                                                duration=self._mup_pollRate))
+
+                    ####### VERY IMPORTANT #######
+                    # This is the only location where the point is mapped onto the
+                    # reading set.
+                    rs.point = point
+
+                    mmr.MirrorReadingSet.append(rs)
+                    mirror_usage_point.MirrorMeterReading.append(mmr)
+
+                mirror_usage_point.href = self._client.create_mirror_usage_point(
+                    mirror_usage_point)
+
+        except ValueError as e:
+            _log.error("ERROR PROCESSING CONFIGURATION: {}".format(e))
+            return
+        else:
+            self._mirror_usage_points = mirror_usage_points
+
+        # Unsubscribe from all events from the client and we will resubscribe after the
+        # subscriptions are reestablished.
+        self._client.DERControlStarted.disconnect(self._control_event_started)
+        self._client.DERDefaultStarted.disconnect(self._signal_der_default)
+
+        server_usage_points = self._client.mirror_usage_point_list()
+        self._mup_pollRate = server_usage_points.pollRate if server_usage_points.pollRate else self._mup_pollRate
+
+        for sub in self._subscriptions:
+            self.vip.pubsub.unsubscribe(peer="pubsub",
+                                        prefix=sub.topic,
+                                        callback=self._data_published)
+
+        self._subscriptions.clear()
+        self._subscriptions.extend(subscriptions)
+
+        for sub in self._subscriptions:
+            self.vip.pubsub.subscribe(peer="pubsub",
+                                      prefix=sub.topic,
+                                      callback=self._data_published)
+
+        # Subscribe to DERControl Events for processing and transfering to the
+        # platform.driver.
+        self._client.DERDefaultStarted.connect(self._signal_der_default)
+        self._client.DERControlEnded.connect(self._control_event_ended)
 
     @RPC.export
     def update_der_settings(self, href: str, new_settings: m.DERSettings) -> int:
@@ -135,74 +406,26 @@ class IEEE_2030_5_Agent(Agent):
     def dcap_updated(self, sender):
         _log.debug(f"Dcap was updated by {sender}")
 
-    def configure(self, config_name, action, contents):
+    def _signal_der_default(self, sender):
+        _log.debug(f"Signal der default {sender}")
+
+    def _process_readings(self, subscription: Subscription, points: AllPoints):
         """
-        Called after the Agent has connected to the message bus. If a configuration exists at startup
-        this will be called before onstart.
-
-        Is called every time the configuration in the store changes.
+        Process the readings received from the subscription.
         """
-        config = self._default_config.copy()
-        config.update(contents)
 
-        _log.debug("Configuring Agent")
+        usage_point = self._mirror_usage_points[subscription.name]
+        for index, mmr in enumerate(usage_point.MirrorMeterReading):
+            for rs in mmr.MirrorReadingSet:
+                rs.Reading.append(m.Reading(value=points.points[rs.point.point_name]))
 
-        try:
-            subscriptions = config['subscriptions']
-            new_usage_points: Dict[str, m.MirrorUsagePoint] = {}
-
-            for mup in config.get("MirrorUsagePointList", []):
-                subscription_point = mup.pop('subscription_point')
-                new_usage_points[mup['mRID']] = m.MirrorUsagePoint(**mup)
-                new_usage_points[mup['mRID']].deviceLFDI = self._client.lfdi
-                new_usage_points[mup['mRID']].MirrorMeterReading = []
-                new_usage_points[mup['mRID']].MirrorMeterReading.append(
-                    m.MirrorMeterReading(**mup['MirrorMeterReading']))
-                mup['subscription_point'] = subscription_point
-
-        except ValueError as e:
-            _log.error("ERROR PROCESSING CONFIGURATION: {}".format(e))
-            return
-
-        for sub in self._subscriptions:
-            self.vip.pubsub.unsubscribe(peer="pubsub", prefix=sub, callback=self._data_published)
-
-        self._subscriptions = subscriptions
-
-        self._mup_readings.clear()
-        self._mirror_usage_points.clear()
-
-        ed = self._client.end_device
-        self._mirror_usage_points.update(new_usage_points)
-        server_usage_points = self._client.mirror_usage_point_list()
-        self._mup_pollRate = server_usage_points.pollRate if server_usage_points.pollRate else self._mup_pollRate
-
-        for mup in self._mirror_usage_points.values():
-            try:
-                found = next(
-                    filter(lambda x: x.mRID == mup.mRID, server_usage_points.MirrorUsagePoint))
-            except StopIteration:
-                # TODO Create new usage point
-                location = self._client.create_mirror_usage_point(mup)
-                mup_reading = m.MirrorMeterReading(
-                    mRID=mup.MirrorMeterReading[0].mRID,
-                    href=location,
-                    description=mup.MirrorMeterReading[0].description)
-                rs = m.MirrorReadingSet(mRID=mup_reading.mRID + "1",
-                                        timePeriod=m.DateTimeInterval())
-                rs.timePeriod.start = int(round(datetime.utcnow().timestamp()))
-                rs.timePeriod.duration = self._mup_pollRate
-
-                # new mrid is based upon the mirror reading.
-                mup_reading.MirrorReadingSet.append(rs)
-                rs.Reading = []
-
-                self._mup_readings[mup_reading.mRID] = mup_reading
-
-        self._server_usage_points = self._client.mirror_usage_point_list()
-
-        for sub in self._subscriptions:
-            self.vip.pubsub.subscribe(peer="pubsub", prefix=sub, callback=self._data_published)
+                if rs.timePeriod.start + self._mup_pollRate < self._client.server_time:
+                    new_reading_href = self._client.post_mirror_reading(usage_point.href, mmr)
+                    _log.info(
+                        f"New readings({len(rs.Reading)}) posted available at: {new_reading_href}")
+                    rs.Reading.clear()
+                    rs.timePeriod.start = self._client.server_time
+                    rs.timePeriod.duration = self._mup_pollRate
 
     def _data_published(self, peer, sender, bus, topic, headers, message):
         """
@@ -211,33 +434,14 @@ class IEEE_2030_5_Agent(Agent):
         _log.debug(f"DATA Received from {sender}")
         points = AllPoints.frombus(message)
 
-        for index, pt in enumerate(self._mirror_usage_point_list):
-            if pt["subscription_point"] in points.points:
-                reading_mRID = pt["MirrorMeterReading"]['mRID']
-                reading = self._mup_readings[reading_mRID]
-                for rs_index, rs in enumerate(reading.MirrorReadingSet):
-                    rs = reading.MirrorReadingSet[rs_index]
-                    rs.Reading.append(m.Reading(value=points.points[pt["subscription_point"]]))
-                    start = rs.timePeriod.start
-                    if start + self._mup_pollRate < self._client.server_time:
-                        self._times_published[reading_mRID] = self._times_published.get(
-                            reading_mRID, 0) + 1
-                        rs.mRID = "_".join(
-                            [reading_mRID, str(self._times_published[reading_mRID])])
-
-                        new_reading_href = self._client.post_mirror_reading(reading)
-                        _log.info(
-                            f"New readings({len(rs.Reading)}) posted available at: {new_reading_href}"
-                        )
-                        rs.Reading.clear()
-                        rs.timePeriod.start = self._client.server_time
-                        rs.timePeriod.duration = self._mup_pollRate
+        for sub in self._subscriptions:
+            if sub.topic == topic:
+                self._process_readings(sub, points)
+                break
 
 
 def main():
-    """
-    Main method called during startup of agent.
-    :return:
+    """ Main method called during startup of agent.
     """
     try:
         vip_main(IEEE_2030_5_Agent, version=__version__)
