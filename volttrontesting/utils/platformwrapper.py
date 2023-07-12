@@ -22,20 +22,17 @@ import grequests
 
 from volttron.platform.vip.socket import encode_key, decode_key
 from volttrontesting.fixtures.cert_fixtures import certs_profile_2
-from .agent_additions import (add_volttron_central,
-                              add_volttron_central_platform)
+from .agent_additions import (add_volttron_central, add_volttron_central_platform)
 from gevent.fileobject import FileObject
 from gevent.subprocess import Popen
 from volttron.platform import packaging, jsonapi, is_rabbitmq_available
 from volttron.platform.agent.known_identities import PLATFORM_WEB, CONTROL, CONTROL_CONNECTION, PROCESS_IDENTITIES
 from volttron.platform.auth.certs import Certs
 from volttron.platform.agent import utils
-from volttron.platform.agent.utils import (strip_comments,
-                                           load_platform_config,
+from volttron.platform.agent.utils import (strip_comments, load_platform_config,
                                            store_message_bus_config, execute_command)
 from volttron.platform.aip import AIPplatform
-from volttron.platform.auth import (AuthFile, AuthEntry,
-                                    AuthFileEntryAlreadyExists)
+from volttron.platform.auth import (AuthFile, AuthEntry, AuthFileEntryAlreadyExists)
 from volttron.platform.keystore import KeyStore, KnownHostsStore
 from volttron.platform.vip.agent import Agent
 from volttron.platform.vip.agent.connection import Connection
@@ -131,13 +128,15 @@ def build_vip_address(dest_wrapper, agent):
         The agent that is being used to make the connection to dest_wrapper
     :return:
     """
-    return "{}:?serverkey={}&publickey={}&secretkey={}".format(
-        dest_wrapper.vip_address, dest_wrapper.publickey,
-        agent.core.publickey, agent.core.secretkey
-    )
+    return "{}:?serverkey={}&publickey={}&secretkey={}".format(dest_wrapper.vip_address,
+                                                               dest_wrapper.publickey,
+                                                               agent.core.publickey,
+                                                               agent.core.secretkey)
 
 
-def start_wrapper_platform(wrapper, with_http=False, with_tcp=True,
+def start_wrapper_platform(wrapper,
+                           with_http=False,
+                           with_tcp=True,
                            volttron_central_address=None,
                            volttron_central_serverkey=None,
                            add_local_vc_address=False):
@@ -223,8 +222,14 @@ def with_os_environ(update_env: dict):
 
 
 class PlatformWrapper:
-    def __init__(self, messagebus=None, ssl_auth=False, instance_name=None,
-                 agent_isolation_mode=False, remote_platform_ca=None, auth_enabled=True):
+
+    def __init__(self,
+                 messagebus=None,
+                 ssl_auth=False,
+                 instance_name=None,
+                 agent_isolation_mode=False,
+                 remote_platform_ca=None,
+                 auth_enabled=True):
         """ Initializes a new VOLTTRON instance
 
         Creates a temporary VOLTTRON_HOME directory with a packaged directory
@@ -261,9 +266,9 @@ class PlatformWrapper:
             'DEBUG': os.environ.get('DEBUG', '1'),
             'SKIP_CLEANUP': os.environ.get('SKIP_CLEANUP', ''),
             'PATH': path,
-            # RABBITMQ requires HOME env set
+        # RABBITMQ requires HOME env set
             'HOME': os.environ.get('HOME'),
-            # Elixir (rmq pre-req) requires locale to be utf-8
+        # Elixir (rmq pre-req) requires locale to be utf-8
             'LANG': "en_US.UTF-8",
             'LC_ALL': "en_US.UTF-8",
             'PYTHONDONTWRITEBYTECODE': '1',
@@ -346,11 +351,12 @@ class PlatformWrapper:
             self.dynamic_agent: Optional[Agent] = None
 
             if self.messagebus == 'rmq':
-                self.rabbitmq_config_obj = create_rmq_volttron_setup(vhome=self.volttron_home,
-                                                                     ssl_auth=self.ssl_auth,
-                                                                     env=self.env,
-                                                                     instance_name=self.instance_name,
-                                                                     agent_isolation_mode=agent_isolation_mode)
+                self.rabbitmq_config_obj = create_rmq_volttron_setup(
+                    vhome=self.volttron_home,
+                    ssl_auth=self.ssl_auth,
+                    env=self.env,
+                    instance_name=self.instance_name,
+                    agent_isolation_mode=agent_isolation_mode)
             if self.ssl_auth:
                 self.certsobj = Certs(os.path.join(self.volttron_home, "certificates"))
 
@@ -404,9 +410,15 @@ class PlatformWrapper:
             if agent.get('identity') == identity:
                 return agent
 
-    def build_connection(self, peer=None, address=None, identity=None,
-                         publickey=None, secretkey=None, serverkey=None,
-                         capabilities: Optional[dict] = None, **kwargs):
+    def build_connection(self,
+                         peer=None,
+                         address=None,
+                         identity=None,
+                         publickey=None,
+                         secretkey=None,
+                         serverkey=None,
+                         capabilities: Optional[dict] = None,
+                         **kwargs):
         self.logit('Building connection to {}'.format(peer))
         os.environ.update(self.env)
         self.allow_all_connections()
@@ -416,8 +428,7 @@ class PlatformWrapper:
             # This is to ensure that RMQ test cases get the correct current user that matches the auth entry made
             identity = str(uuid.uuid4())
         if address is None:
-            self.logit(
-                'Default address was None so setting to current instances')
+            self.logit('Default address was None so setting to current instances')
             address = self.vip_address
         if self.auth_enabled:
             if address is None:
@@ -441,8 +452,11 @@ class PlatformWrapper:
                 file = AuthFile(self.volttron_home + "/auth.json")
                 file.add(entry)
 
-        conn = Connection(address=address, peer=peer, publickey=publickey,
-                          secretkey=secretkey, serverkey=serverkey,
+        conn = Connection(address=address,
+                          peer=peer,
+                          publickey=publickey,
+                          secretkey=secretkey,
+                          serverkey=serverkey,
                           instance_name=self.instance_name,
                           message_bus=self.messagebus,
                           volttron_home=self.volttron_home,
@@ -450,9 +464,16 @@ class PlatformWrapper:
 
         return conn
 
-    def build_agent(self, address=None, should_spawn=True, identity=None,
-                    publickey=None, secretkey=None, serverkey=None,
-                    agent_class=Agent, capabilities: Optional[dict] = None, **kwargs) -> Agent:
+    def build_agent(self,
+                    address=None,
+                    should_spawn=True,
+                    identity=None,
+                    publickey=None,
+                    secretkey=None,
+                    serverkey=None,
+                    agent_class=Agent,
+                    capabilities: Optional[dict] = None,
+                    **kwargs) -> Agent:
         """ Build an agent connnected to the passed bus.
 
         By default the current instance that this class wraps will be the
@@ -480,14 +501,15 @@ class PlatformWrapper:
         if serverkey is None:
             serverkey = self.serverkey
         if publickey is None:
-            self.logit(f'generating new public secret key pair {KeyStore.get_agent_keystore_path(identity=identity)}')
+            self.logit(
+                f'generating new public secret key pair {KeyStore.get_agent_keystore_path(identity=identity)}'
+            )
             ks = KeyStore(KeyStore.get_agent_keystore_path(identity=identity))
             publickey = ks.public
             secretkey = ks.secret
 
         if address is None:
-            self.logit('Using vip-address {address}'.format(
-                address=self.vip_address))
+            self.logit('Using vip-address {address}'.format(address=self.vip_address))
             address = self.vip_address
 
         if publickey and not serverkey:
@@ -504,7 +526,9 @@ class PlatformWrapper:
             capabilities = dict(edit_config_store=dict(identity=identity))
         print(f"Publickey is: {publickey}\nServerkey is: {serverkey}")
         if self.auth_enabled:
-            entry = AuthEntry(user_id=identity, identity=identity, credentials=publickey,
+            entry = AuthEntry(user_id=identity,
+                              identity=identity,
+                              credentials=publickey,
                               capabilities=capabilities,
                               comments="Added by platform wrapper")
 
@@ -512,8 +536,10 @@ class PlatformWrapper:
             # allow 4 seconds here for the auth to be updated in auth service
             # before connecting to the platform with the agent.
             gevent.sleep(4)
-        agent = agent_class(address=address, identity=identity,
-                            publickey=publickey, secretkey=secretkey,
+        agent = agent_class(address=address,
+                            identity=identity,
+                            publickey=publickey,
+                            secretkey=secretkey,
                             serverkey=serverkey,
                             instance_name=self.instance_name,
                             volttron_home=self.volttron_home,
@@ -564,11 +590,16 @@ class PlatformWrapper:
     def _append_allow_curve_key(self, publickey, identity):
 
         if identity:
-            entry = AuthEntry(user_id=identity, identity=identity, credentials=publickey,
-                              capabilities={'edit_config_store': {'identity': identity}},
+            entry = AuthEntry(user_id=identity,
+                              identity=identity,
+                              credentials=publickey,
+                              capabilities={'edit_config_store': {
+                                  'identity': identity
+                              }},
                               comments="Added by platform wrapper")
         else:
-            entry = AuthEntry(credentials=publickey, comments="Added by platform wrapper. No identity passed")
+            entry = AuthEntry(credentials=publickey,
+                              comments="Added by platform wrapper. No identity passed")
         authfile = AuthFile(self.volttron_home + "/auth.json")
         authfile.add(entry, no_error=True)
 
@@ -628,8 +659,9 @@ class PlatformWrapper:
         elif isinstance(entry, dict):
             capabilites.update(entry)
         else:
-            raise ValueError("Invalid capability {}. Capability should be string or dictionary or list of string"
-                             "and dictionary.")
+            raise ValueError(
+                "Invalid capability {}. Capability should be string or dictionary or list of string"
+                "and dictionary.")
 
     def set_auth_dict(self, auth_dict):
         if auth_dict:
@@ -678,16 +710,20 @@ class PlatformWrapper:
 
         # return ns
 
-    def startup_platform(self, vip_address, auth_dict=None,
-                         mode=UNRESTRICTED, bind_web_address=None,
-                         volttron_central_address=None,
-                         volttron_central_serverkey=None,
-                         msgdebug=False,
-                         setupmode=False,
-                         agent_monitor_frequency=600,
-                         timeout=60,
-                         # Allow the AuthFile to be preauthenticated with keys for service agents.
-                         perform_preauth_service_agents=True):
+    def startup_platform(
+        self,
+        vip_address,
+        auth_dict=None,
+        mode=UNRESTRICTED,
+        bind_web_address=None,
+        volttron_central_address=None,
+        volttron_central_serverkey=None,
+        msgdebug=False,
+        setupmode=False,
+        agent_monitor_frequency=600,
+        timeout=60,
+    # Allow the AuthFile to be preauthenticated with keys for service agents.
+        perform_preauth_service_agents=True):
 
         with with_os_environ(self.env):
             # Update OS env to current platform's env so get_home() call will result
@@ -736,7 +772,8 @@ class PlatformWrapper:
                     authfile.add(entry)
 
                     identity = "dynamic_agent"
-                    capabilities = dict(edit_config_store=dict(identity="/.*/"), allow_auth_modifications=None)
+                    capabilities = dict(edit_config_store=dict(identity="/.*/"),
+                                        allow_auth_modifications=None)
                     # Lets cheat a little because this is a wrapper and add the dynamic agent in here as well
                     ks = KeyStore(KeyStore.get_agent_keystore_path(identity))
                     entry = AuthEntry(credentials=encode_key(decode_key(ks.public)),
@@ -759,9 +796,8 @@ class PlatformWrapper:
             opts = None
 
             # see main.py for how we handle pub sub addresses.
-            ipc = 'ipc://{}{}/run/'.format(
-                '@' if sys.platform.startswith('linux') else '',
-                self.volttron_home)
+            ipc = 'ipc://{}{}/run/'.format('@' if sys.platform.startswith('linux') else '',
+                                           self.volttron_home)
             self.local_vip_address = ipc + 'vip.socket'
 
             web_ssl_cert = None
@@ -773,7 +809,8 @@ class PlatformWrapper:
                 if self.messagebus == 'rmq' and bind_web_address:
                     # setup_rabbitmq_volttron('single', verbose=True, prompt=False, instance_name=self.instance_name,
                     #                         rmq_conf_file=f"{self.volttron_home}/rabbitmq.conf")
-                    self.certsobj.create_signed_cert_files("platform_web-server", cert_type="server")
+                    self.certsobj.create_signed_cert_files("platform_web-server",
+                                                           cert_type="server")
 
                 # Enable SSL for ZMQ
                 elif self.messagebus == 'zmq' and self.ssl_auth and bind_web_address:
@@ -795,12 +832,10 @@ class PlatformWrapper:
                 # env = get_test_web_env("/admin/setpassword", method='POST')  # , input_data=input)
                 # response = adminep.admin(env, params)
                 # print(f"RESPONSE 1: {response}")
-                self.discovery_address = "{}/discovery/".format(
-                    self.bind_web_address)
+                self.discovery_address = "{}/discovery/".format(self.bind_web_address)
 
                 # Only available if vc is installed!
-                self.jsonrpc_endpoint = "{}/vc/jsonrpc".format(
-                    self.bind_web_address)
+                self.jsonrpc_endpoint = "{}/vc/jsonrpc".format(self.bind_web_address)
 
             if self.remote_platform_ca and self.auth_enabled:
                 ca_bundle_file = os.path.join(self.volttron_home, "cat_ca_certs")
@@ -821,26 +856,27 @@ class PlatformWrapper:
                 self.env['REQUESTS_CA_BUNDLE'] = self.requests_ca_bundle
                 os.environ['REQUESTS_CA_BUNDLE'] = self.requests_ca_bundle
 
-            self.opts = {'verify_agents': False,
-                         'volttron_home': self.volttron_home,
-                         'vip_address': vip_address,
-                         'vip_local_address': ipc + 'vip.socket',
-                         'publish_address': ipc + 'publish',
-                         'subscribe_address': ipc + 'subscribe',
-                         'bind_web_address': bind_web_address,
-                         'volttron_central_address': volttron_central_address,
-                         'volttron_central_serverkey': volttron_central_serverkey,
-                         'agent_isolation_mode': self.agent_isolation_mode,
-                         'platform_name': None,
-                         'log': self.log_path,
-                         'log_config': None,
-                         'monitor': True,
-                         'autostart': True,
-                         'log_level': logging.DEBUG,
-                         'verboseness': logging.DEBUG,
-                         'web_ca_cert': self.requests_ca_bundle,
-                         'allow_auth': str(self.auth_enabled)
-                         }
+            self.opts = {
+                'verify_agents': False,
+                'volttron_home': self.volttron_home,
+                'vip_address': vip_address,
+                'vip_local_address': ipc + 'vip.socket',
+                'publish_address': ipc + 'publish',
+                'subscribe_address': ipc + 'subscribe',
+                'bind_web_address': bind_web_address,
+                'volttron_central_address': volttron_central_address,
+                'volttron_central_serverkey': volttron_central_serverkey,
+                'agent_isolation_mode': self.agent_isolation_mode,
+                'platform_name': None,
+                'log': self.log_path,
+                'log_config': None,
+                'monitor': True,
+                'autostart': True,
+                'log_level': logging.DEBUG,
+                'verboseness': logging.DEBUG,
+                'web_ca_cert': self.requests_ca_bundle,
+                'allow_auth': str(self.auth_enabled)
+            }
 
             pconfig = os.path.join(self.volttron_home, 'config')
             config = {}
@@ -863,29 +899,21 @@ class PlatformWrapper:
             if web_ssl_key:
                 parser.set('volttron', 'web-ssl-key', web_ssl_key)
             if volttron_central_address:
-                parser.set('volttron', 'volttron-central-address',
-                           volttron_central_address)
+                parser.set('volttron', 'volttron-central-address', volttron_central_address)
             if volttron_central_serverkey:
-                parser.set('volttron', 'volttron-central-serverkey',
-                           volttron_central_serverkey)
+                parser.set('volttron', 'volttron-central-serverkey', volttron_central_serverkey)
             if self.instance_name:
-                parser.set('volttron', 'instance-name',
-                           self.instance_name)
+                parser.set('volttron', 'instance-name', self.instance_name)
             if self.messagebus:
-                parser.set('volttron', 'message-bus',
-                           self.messagebus)
+                parser.set('volttron', 'message-bus', self.messagebus)
             if self.agent_isolation_mode:
-                parser.set('volttron', 'agent-isolation-mode',
-                           str(self.agent_isolation_mode))
+                parser.set('volttron', 'agent-isolation-mode', str(self.agent_isolation_mode))
             if self.auth_enabled is not None:
-                parser.set('volttron', 'allow-auth',
-                           str(self.auth_enabled))
+                parser.set('volttron', 'allow-auth', str(self.auth_enabled))
             # In python3 option values must be strings.
-            parser.set('volttron', 'agent-monitor-frequency',
-                       str(agent_monitor_frequency))
+            parser.set('volttron', 'agent-monitor-frequency', str(agent_monitor_frequency))
 
-            self.logit(
-                "Platform will run on message bus type {} ".format(self.messagebus))
+            self.logit("Platform will run on message bus type {} ".format(self.messagebus))
             self.logit("writing config to: {}".format(pconfig))
 
             if self.mode == UNRESTRICTED:
@@ -893,8 +921,7 @@ class PlatformWrapper:
                     parser.write(cfg)
 
             else:
-                raise PlatformWrapperError(
-                    "Invalid platform mode specified: {}".format(mode))
+                raise PlatformWrapperError("Invalid platform mode specified: {}".format(mode))
 
             cmd = [self.volttron_exe]
             # if msgdebug:
@@ -909,8 +936,11 @@ class PlatformWrapper:
             print('process environment: ')
             pprint(self.env)
             print('popen params: {}'.format(cmd))
-            self.p_process = Popen(cmd, env=self.env, stdout=subprocess.PIPE,
-                                   stderr=subprocess.PIPE, universal_newlines=True)
+            self.p_process = Popen(cmd,
+                                   env=self.env,
+                                   stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE,
+                                   universal_newlines=True)
 
             # A None value means that the process is still running.
             # A negative means that the process exited with an error.
@@ -969,16 +999,20 @@ class PlatformWrapper:
                     try:
                         if self.ssl_auth:
                             resp = grequests.get(self.discovery_address,
-                                                 verify=self.certsobj.cert_file(self.certsobj.root_ca_name)
-                                                 ).send().response
+                                                 verify=self.certsobj.cert_file(
+                                                     self.certsobj.root_ca_name)).send().response
                         else:
                             resp = grequests.get(self.discovery_address).send().response
                         if resp and resp.ok:
-                            self.logit("Has discovery address for {}".format(self.discovery_address))
+                            self.logit("Has discovery address for {}".format(
+                                self.discovery_address))
                             if self.requests_ca_bundle:
-                                self.logit("Using REQUESTS_CA_BUNDLE: {}".format(self.requests_ca_bundle))
+                                self.logit("Using REQUESTS_CA_BUNDLE: {}".format(
+                                    self.requests_ca_bundle))
                             else:
-                                self.logit("Not using requests_ca_bundle for message bus: {}".format(self.messagebus))
+                                self.logit(
+                                    "Not using requests_ca_bundle for message bus: {}".format(
+                                        self.messagebus))
                             has_discovery = True
                             break
                     except Exception as e:
@@ -1000,24 +1034,20 @@ class PlatformWrapper:
     def direct_sign_agentpackage_creator(self, package):
         assert RESTRICTED, "Auth not available"
         print("wrapper.certsobj", self.certsobj.cert_dir)
-        assert (
-            auth.sign_as_creator(package, 'creator',
-                                 certsobj=self.certsobj)), "Signing as {} failed.".format(
-            'creator')
+        assert (auth.sign_as_creator(
+            package, 'creator', certsobj=self.certsobj)), "Signing as {} failed.".format('creator')
 
     def direct_sign_agentpackage_admin(self, package):
         assert RESTRICTED, "Auth not available"
-        assert (auth.sign_as_admin(package, 'admin',
-                                   certsobj=self.certsobj)), "Signing as {} failed.".format(
-            'admin')
+        assert (auth.sign_as_admin(
+            package, 'admin', certsobj=self.certsobj)), "Signing as {} failed.".format('admin')
 
-    def direct_sign_agentpackage_initiator(self, package, config_file,
-                                           contract):
+    def direct_sign_agentpackage_initiator(self, package, config_file, contract):
         assert RESTRICTED, "Auth not available"
         files = {"config_file": config_file, "contract": contract}
-        assert (auth.sign_as_initiator(package, 'initiator', files=files,
-                                       certsobj=self.certsobj)), "Signing as {} failed.".format(
-            'initiator')
+        assert (auth.sign_as_initiator(
+            package, 'initiator', files=files,
+            certsobj=self.certsobj)), "Signing as {} failed.".format('initiator')
 
     def _aip(self):
         opts = type('Options', (), self.opts)
@@ -1029,8 +1059,7 @@ class PlatformWrapper:
         with with_os_environ(self.env):
             self.__wait_for_control_connection_to_exit__()
 
-            self.logit("VOLTTRON_HOME SETTING: {}".format(
-                self.env['VOLTTRON_HOME']))
+            self.logit("VOLTTRON_HOME SETTING: {}".format(self.env['VOLTTRON_HOME']))
             env = self.env.copy()
             cmd = ['volttron-ctl', '--json', 'install', wheel_file]
             if vip_identity:
@@ -1073,12 +1102,12 @@ class PlatformWrapper:
                 raise PlatformWrapperError("Instance isn't running!")
 
             for path, config, start in agent_configs:
-                results = self.install_agent(agent_dir=path, config_file=config,
-                                             start=start)
+                results = self.install_agent(agent_dir=path, config_file=config, start=start)
 
         return results
 
-    def install_agent(self, agent_wheel: Optional[str] = None,
+    def install_agent(self,
+                      agent_wheel: Optional[str] = None,
                       agent_dir: Optional[str] = None,
                       config_file: Optional[Union[dict, str]] = None,
                       start: bool = True,
@@ -1110,7 +1139,9 @@ class PlatformWrapper:
         :return:
         """
         with with_os_environ(self.env):
-            _log.debug(f"install_agent called with params\nagent_wheel: {agent_wheel}\nagent_dir: {agent_dir}")
+            _log.debug(
+                f"install_agent called with params\nagent_wheel: {agent_wheel}\nagent_dir: {agent_dir}"
+            )
             self.__wait_for_control_connection_to_exit__()
             assert self.is_running(), "Instance must be running to install agent."
             assert agent_wheel or agent_dir, "Invalid agent_wheel or agent_dir."
@@ -1132,8 +1163,7 @@ class PlatformWrapper:
                                            os.path.basename(agent_dir) + "_config_file")
                 if isinstance(config_file, dict):
                     from os.path import join, basename
-                    temp_config = join(self.volttron_home,
-                                       basename(agent_dir) + "_config_file")
+                    temp_config = join(self.volttron_home, basename(agent_dir) + "_config_file")
                     with open(temp_config, "w") as fp:
                         fp.write(jsonapi.dumps(config_file))
                     config_file = temp_config
@@ -1148,11 +1178,13 @@ class PlatformWrapper:
                             fp.write(jsonapi.dumps({}))
                         config_file = temp_config
                 elif os.path.exists(config_file):
-                    pass  # config_file already set!
+                    pass    # config_file already set!
                 else:
                     raise ValueError("Can't determine correct config file.")
 
-                cmd = [self.vctl_exe, "--json", "install", agent_dir, "--agent-config", config_file]
+                cmd = [
+                    self.vctl_exe, "--json", "install", agent_dir, "--agent-config", config_file
+                ]
 
                 if force:
                     cmd.extend(["--force"])
@@ -1162,7 +1194,9 @@ class PlatformWrapper:
                 # if start:
                 #     cmd.extend(["--start"])
                 self.logit(f"Command installation is: {cmd}")
-                stdout = execute_command(cmd, logger=_log, env=self.env,
+                stdout = execute_command(cmd,
+                                         logger=_log,
+                                         env=self.env,
                                          err_prefix="Error installing agent")
                 self.logit(f"RESPONSE FROM INSTALL IS: {stdout}")
                 # Because we are no longer silencing output from the install, the
@@ -1174,8 +1208,7 @@ class PlatformWrapper:
                 if match:
                     results = match.group(0)
                 else:
-                    raise ValueError(
-                        "The results were not found in the command output")
+                    raise ValueError("The results were not found in the command output")
                 self.logit("here are the results: {}".format(results))
 
                 #
@@ -1240,8 +1273,7 @@ class PlatformWrapper:
     def start_agent(self, agent_uuid):
         with with_os_environ(self.env):
             self.logit('Starting agent {}'.format(agent_uuid))
-            self.logit("VOLTTRON_HOME SETTING: {}".format(
-                self.env['VOLTTRON_HOME']))
+            self.logit("VOLTTRON_HOME SETTING: {}".format(self.env['VOLTTRON_HOME']))
             if not self.is_running():
                 raise PlatformWrapperError("Instance must be running before starting agent")
 
@@ -1265,7 +1297,7 @@ class PlatformWrapper:
             assert 'running' in res
             pidpos = res.index('[') + 1
             pidend = res.index(']')
-            pid = int(res[pidpos: pidend])
+            pid = int(res[pidpos:pidend])
 
             assert psutil.pid_exists(pid), \
                 "The pid associated with agent {} does not exist".format(pid)
@@ -1285,7 +1317,9 @@ class PlatformWrapper:
 
             cmd = [self.vctl_exe]
             cmd.extend(['stop', agent_uuid])
-            res = execute_command(cmd, env=self.env, logger=_log,
+            res = execute_command(cmd,
+                                  env=self.env,
+                                  logger=_log,
                                   err_prefix="Error stopping agent")
             return self.agent_pid(agent_uuid)
 
@@ -1301,7 +1335,9 @@ class PlatformWrapper:
             self.__wait_for_control_connection_to_exit__()
             cmd = [self.vctl_exe]
             cmd.extend(['remove', agent_uuid])
-            res = execute_command(cmd, env=self.env, logger=_log,
+            res = execute_command(cmd,
+                                  env=self.env,
+                                  logger=_log,
                                   err_prefix="Error removing agent")
             pid = None
             try:
@@ -1310,7 +1346,8 @@ class PlatformWrapper:
                 self.logit("Runtime error occurred successfully as it was expected")
             finally:
                 if pid is not None:
-                    raise RuntimeError(f"Expected runtime error for looking at removed agent. {agent_uuid}")
+                    raise RuntimeError(
+                        f"Expected runtime error for looking at removed agent. {agent_uuid}")
 
     def remove_all_agents(self):
         with with_os_environ(self.env):
@@ -1318,7 +1355,8 @@ class PlatformWrapper:
                 return
             agent_list = self.dynamic_agent.vip.rpc('control', 'list_agents').get(timeout=10)
             for agent_props in agent_list:
-                self.dynamic_agent.vip.rpc('control', 'remove_agent', agent_props['uuid']).get(timeout=10)
+                self.dynamic_agent.vip.rpc('control', 'remove_agent',
+                                           agent_props['uuid']).get(timeout=10)
                 time.sleep(0.2)
 
     def is_agent_running(self, agent_uuid):
@@ -1338,12 +1376,14 @@ class PlatformWrapper:
         cmd.extend(['status', agent_uuid])
         pid = None
         try:
-            res = execute_command(cmd, env=self.env, logger=_log,
+            res = execute_command(cmd,
+                                  env=self.env,
+                                  logger=_log,
                                   err_prefix="Error getting agent status")
             try:
                 pidpos = res.index('[') + 1
                 pidend = res.index(']')
-                pid = int(res[pidpos: pidend])
+                pid = int(res[pidpos:pidend])
             except:
                 pid = None
         except CalledProcessError as ex:
@@ -1378,16 +1418,13 @@ class PlatformWrapper:
         assert os.path.exists(config_file)
         assert os.path.exists(agent_dir)
 
-        wheel_path = packaging.create_package(agent_dir,
-                                              self.packaged_dir)
-        packaging.add_files_to_package(wheel_path, {
-            'config_file': os.path.join('./', config_file)
-        })
+        wheel_path = packaging.create_package(agent_dir, self.packaged_dir)
+        packaging.add_files_to_package(wheel_path,
+                                       {'config_file': os.path.join('./', config_file)})
 
         return wheel_path
 
-    def confirm_agent_running(self, agent_name, max_retries=5,
-                              timeout_seconds=2):
+    def confirm_agent_running(self, agent_name, max_retries=5, timeout_seconds=2):
         running = False
         retries = 0
         while not running and retries < max_retries:
@@ -1508,13 +1545,15 @@ class PlatformWrapper:
                 return
 
             if not self.is_running():
-                self.logit(f"Instance not running {self.is_running()} and skip cleanup: {self.skip_cleanup}")
+                self.logit(
+                    f"Instance not running {self.is_running()} and skip cleanup: {self.skip_cleanup}"
+                )
                 if not self.skip_cleanup:
                     self.__remove_home_directory__()
                 return
 
             running_pids = []
-            if self.dynamic_agent:  # because we are not creating dynamic agent in setupmode
+            if self.dynamic_agent:    # because we are not creating dynamic agent in setupmode
                 for agnt in self.list_agents():
                     pid = self.agent_pid(agnt['uuid'])
                     if pid is not None and int(pid) > 0:
@@ -1581,8 +1620,10 @@ class PlatformWrapper:
             :return:
             """
             _log.debug("Stop RMQ: {}".format(self.volttron_home))
-            cmd = [os.path.join(self.rabbitmq_config_obj.rmq_home, "sbin/rabbitmqctl"), "stop",
-                   "-n", self.rabbitmq_config_obj.node_name]
+            cmd = [
+                os.path.join(self.rabbitmq_config_obj.rmq_home, "sbin/rabbitmqctl"), "stop", "-n",
+                self.rabbitmq_config_obj.node_name
+            ]
             execute_command(cmd, env=self.env)
             gevent.sleep(2)
             _log.info("**Stopped rmq node: {}".format(self.rabbitmq_config_obj.node_name))
@@ -1602,12 +1643,12 @@ def mergetree(src, dst, symlinks=False, ignore=None):
         d = os.path.join(dst, item)
         if os.path.isdir(s):
             mergetree(s, d, symlinks, ignore)
-        elif not os.path.exists(d) or os.stat(src).st_mtime - os.stat(
-                    dst).st_mtime > 1:
+        elif not os.path.exists(d) or os.stat(src).st_mtime - os.stat(dst).st_mtime > 1:
             shutil.copy2(s, d)
 
 
 class WebAdminApi:
+
     def __init__(self, platform_wrapper: PlatformWrapper = None):
         if platform_wrapper is None:
             platform_wrapper = PlatformWrapper()
@@ -1640,8 +1681,10 @@ class WebAdminApi:
         # verify=self.certsobj.remote_cert_bundle_file())
 
         if self._wrapper.ssl_auth:
-            resp = grequests.post(url, data=data,
-                                  verify=self.certsobj.cert_file(self.certsobj.root_ca_name)).send().response
+            resp = grequests.post(url,
+                                  data=data,
+                                  verify=self.certsobj.cert_file(
+                                      self.certsobj.root_ca_name)).send().response
         else:
             resp = grequests.post(url, data=data, verify=False).send().response
         print(f"RESPONSE: {resp}")
@@ -1655,8 +1698,10 @@ class WebAdminApi:
         # resp = requests.post(url, data=data,
         # verify=self.certsobj.remote_cert_bundle_file())
         if self._wrapper.ssl_auth:
-            resp = grequests.post(url, data=data,
-                                  verify=self.certsobj.cert_file(self.certsobj.root_ca_name)).send().response
+            resp = grequests.post(url,
+                                  data=data,
+                                  verify=self.certsobj.cert_file(
+                                      self.certsobj.root_ca_name)).send().response
         else:
             resp = grequests.post(url, data=data, verify=False).send().response
         return resp

@@ -1,0 +1,234 @@
+[
+    {
+        "INV_REAL_PWR": -19900,
+        "INV_REAC_PWR": -13000,
+        "INV_VAC": 485.0,
+        "INV_FREQ": 60.0,
+        "INV_AC_AMP_PHA": 2.5,
+        "INV_AC_AMP_PHB": 2.5,
+        "INV_AC_AMP_PHC": 2.5,
+        "INV_FAULT1": 0,
+        "INV_FAULT2": 0,
+        "INV_OPER_STATE": 11,
+        "BAT_SOC": 22.0,
+        "BAT_VDC": 978.6,
+        "BAT_RACKS_ONLINE": 2,
+        "BAT_DCL": -2128,
+        "BAT_CCL": -23264,
+        "BAT_FAULT1": 0,
+        "BAT_FAULT2": 0,
+        "BESS_STATE": 4,
+        "BESS_STS_WORD": 3,
+        "BESS_READY_WORD": 0,
+        "BESS_ALM_WORD": 0,
+        "BESS_ESTOP_WORD": 65535,
+        "BESS_HOUSE_LOAD": 27299,
+        "BESS_T_TOP": 61.1,
+        "BESS_T_BOT": 74.0,
+        "BESS_RH": 42.9,
+        "BESS_WATCHDOG": 36,
+        "TEST_REGISTER": 0,
+        "INV_REAL_PWR_REQ": -20000,
+        "INV_REAC_PWR_REQ": 0,
+        "INV_VAC_REQ": 480.0,
+        "INV_FREQ_REQ": 60.0,
+        "BESS_FUNCTION_SELECT": 0,
+        "INV_RAMP_RATE": 15,
+        "CUST_WATCHDOG": 0,
+        "BESS_SETOP_REQ": 0,
+        "BESS_RESET_REQ": 0,
+        "BESS_ESD_REQ": 0
+    },
+    {
+        "INV_REAL_PWR": {
+            "units": "0.01*Watts",
+            "type": "integer",
+            "tz": "US/Pacific"
+        },
+        "INV_REAC_PWR": {
+            "units": "0.01*Vars",
+            "type": "integer",
+            "tz": "US/Pacific"
+        },
+        "INV_VAC": {
+            "units": "10*Volts",
+            "type": "integer",
+            "tz": "US/Pacific"
+        },
+        "INV_FREQ": {
+            "units": "100*Hertz",
+            "type": "integer",
+            "tz": "US/Pacific"
+        },
+        "INV_AC_AMP_PHA": {
+            "units": "10*Amps",
+            "type": "integer",
+            "tz": "US/Pacific"
+        },
+        "INV_AC_AMP_PHB": {
+            "units": "10*Amps",
+            "type": "integer",
+            "tz": "US/Pacific"
+        },
+        "INV_AC_AMP_PHC": {
+            "units": "10*Amps",
+            "type": "integer",
+            "tz": "US/Pacific"
+        },
+        "INV_FAULT1": {
+            "units": "Bitmap",
+            "type": "integer",
+            "tz": "US/Pacific"
+        },
+        "INV_FAULT2": {
+            "units": "Bitmap",
+            "type": "integer",
+            "tz": "US/Pacific"
+        },
+        "INV_OPER_STATE": {
+            "units": "N/A",
+            "type": "integer",
+            "tz": "US/Pacific"
+        },
+        "BAT_SOC": {
+            "units": "0.1% SOC",
+            "type": "integer",
+            "tz": "US/Pacific"
+        },
+        "BAT_VDC": {
+            "units": "VDC",
+            "type": "integer",
+            "tz": "US/Pacific"
+        },
+        "BAT_RACKS_ONLINE": {
+            "units": "#",
+            "type": "integer",
+            "tz": "US/Pacific"
+        },
+        "BAT_DCL": {
+            "units": "kW",
+            "type": "integer",
+            "tz": "US/Pacific"
+        },
+        "BAT_CCL": {
+            "units": "kW",
+            "type": "integer",
+            "tz": "US/Pacific"
+        },
+        "BAT_FAULT1": {
+            "units": "Bitmap",
+            "type": "integer",
+            "tz": "US/Pacific"
+        },
+        "BAT_FAULT2": {
+            "units": "Bitmap",
+            "type": "integer",
+            "tz": "US/Pacific"
+        },
+        "BESS_STATE": {
+            "units": "state",
+            "type": "integer",
+            "tz": "US/Pacific"
+        },
+        "BESS_STS_WORD": {
+            "units": "Bitmap",
+            "type": "integer",
+            "tz": "US/Pacific"
+        },
+        "BESS_READY_WORD": {
+            "units": "Bitmap",
+            "type": "integer",
+            "tz": "US/Pacific"
+        },
+        "BESS_ALM_WORD": {
+            "units": "Bitmap",
+            "type": "integer",
+            "tz": "US/Pacific"
+        },
+        "BESS_ESTOP_WORD": {
+            "units": "Bitmap",
+            "type": "integer",
+            "tz": "US/Pacific"
+        },
+        "BESS_HOUSE_LOAD": {
+            "units": "kW",
+            "type": "integer",
+            "tz": "US/Pacific"
+        },
+        "BESS_T_TOP": {
+            "units": "F",
+            "type": "integer",
+            "tz": "US/Pacific"
+        },
+        "BESS_T_BOT": {
+            "units": "F",
+            "type": "integer",
+            "tz": "US/Pacific"
+        },
+        "BESS_RH": {
+            "units": "RH%",
+            "type": "integer",
+            "tz": "US/Pacific"
+        },
+        "BESS_WATCHDOG": {
+            "units": "Sec",
+            "type": "integer",
+            "tz": "US/Pacific"
+        },
+        "TEST_REGISTER": {
+            "units": "",
+            "type": "integer",
+            "tz": "US/Pacific"
+        },
+        "INV_REAL_PWR_REQ": {
+            "units": "0.01*Watts",
+            "type": "integer",
+            "tz": "US/Pacific"
+        },
+        "INV_REAC_PWR_REQ": {
+            "units": "0.01*Vars",
+            "type": "integer",
+            "tz": "US/Pacific"
+        },
+        "INV_VAC_REQ": {
+            "units": "10*Volts",
+            "type": "integer",
+            "tz": "US/Pacific"
+        },
+        "INV_FREQ_REQ": {
+            "units": "100*Hertz",
+            "type": "integer",
+            "tz": "US/Pacific"
+        },
+        "BESS_FUNCTION_SELECT": {
+            "units": "N/A",
+            "type": "integer",
+            "tz": "US/Pacific"
+        },
+        "INV_RAMP_RATE": {
+            "units": "% Rated Power/Sec",
+            "type": "integer",
+            "tz": "US/Pacific"
+        },
+        "CUST_WATCHDOG": {
+            "units": "Count",
+            "type": "integer",
+            "tz": "US/Pacific"
+        },
+        "BESS_SETOP_REQ": {
+            "units": "#",
+            "type": "integer",
+            "tz": "US/Pacific"
+        },
+        "BESS_RESET_REQ": {
+            "units": "#",
+            "type": "integer",
+            "tz": "US/Pacific"
+        },
+        "BESS_ESD_REQ": {
+            "units": "#",
+            "type": "integer",
+            "tz": "US/Pacific"
+        }
+    }
+]

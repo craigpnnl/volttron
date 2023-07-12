@@ -290,4 +290,4 @@ app.on_shutdown(_exit_background_tasks)
 
 # NOTE on windows reload must be disabled to make asyncio.create_subprocess_exec work
 # (see https://github.com/zauberzeug/nicegui/issues/486)
-ui.run(reload=platform.system() != "Windows", )
+ui.run(reload=platform.system() != "Windows", uvicorn_logging_level='debug')

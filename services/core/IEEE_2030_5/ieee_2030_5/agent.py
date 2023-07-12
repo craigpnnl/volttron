@@ -12,7 +12,8 @@
 # License for the specific language governing permissions and limitations
 # under the License.
 from __future__ import annotations
-from dataclasses import dataclass, field
+from dataclasses import field, dataclass, fields
+#from pydantic.dataclasses import dataclass
 
 import logging
 import sys
@@ -128,6 +129,8 @@ class IEEE_2030_5_Agent(Agent):
         # connection to the server is made in the base constructor.
         creds = VolttronCredentials.from_config(config)
         kwargs.update(creds.__dict__)
+        if '__pydantic_initialised__' in kwargs:
+            kwargs.pop('__pydantic_initialised__')
 
         super().__init__(**kwargs)
 
@@ -280,9 +283,40 @@ class IEEE_2030_5_Agent(Agent):
 
             # Populate the types that the Readings will use for references.
             new_types = {}
-            for row in config.get('types'):
+
+            available_types = config.get('types', [])
+            if available_types is None:
+                _log.error(
+                    "No types were configured.  No MirrorUsagePoints or MirrorMeterReadings will be created."
+                )
+                return
+
+            for row in available_types:
                 index = row.pop('Index')
+                description = row.pop('Description')
+                reading_type_fields = {f.name: f for f in fields(m.ReadingType)}
+                for row_key, row_value in row.items():
+                    the_field = reading_type_fields[row_key]
+                    print(dir(the_field))
+                    if row_value:
+                        if str(the_field.type) == 'Optional[int]' or the_field.type is int:
+                            row[row_key] = int(row_value)
+                        elif str(the_field.type) == 'Optional[float]' or the_field.type is float:
+                            row[row_key] = float(row_value)
+                        print(reading_type_fields[row_key])
+
+                    #if m.ReadingType
+                    #m.ReadingType.validate(row_key, row_value)
                 new_types[index] = m.ReadingType(**row)
+
+            if not new_types:
+                _log.warning(
+                    "No types were configured.  No MirrorUsagePoints or MirrorMeterReadings will be created."
+                )
+                _log.warning(
+                    "Please check the config store 'types' reference and ensure that the types section is configured correctly."
+                )
+                return
 
             self._types_config = new_types
 

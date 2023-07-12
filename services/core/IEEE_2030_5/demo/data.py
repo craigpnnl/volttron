@@ -18,6 +18,10 @@ def get_end_device_list() -> m.EndDeviceList:
     return __end_device_list__
 
 
+def get_fsa_list(end_device_index: int) -> m.FunctionSetAssignmentsList:
+    return admin_client.get_fsa_list(end_device_index)
+
+
 def get_mirror_usage_point_list() -> m.MirrorUsagePointList:
     return __mirror_usage_point_list__
 

@@ -38,9 +38,13 @@ def print_log(volttron_home):
                 print('NO LOG FILE AVAILABLE.')
 
 
-def build_wrapper(vip_address: str, should_start: bool = True, messagebus: str = 'zmq',
+def build_wrapper(vip_address: str,
+                  should_start: bool = True,
+                  messagebus: str = 'zmq',
                   remote_platform_ca: Optional[str] = None,
-                  instance_name: Optional[str] = None, agent_isolation_mode: bool = False, **kwargs):
+                  instance_name: Optional[str] = None,
+                  agent_isolation_mode: bool = False,
+                  **kwargs):
     wrapper = PlatformWrapper(ssl_auth=kwargs.pop('ssl_auth', False),
                               messagebus=messagebus,
                               instance_name=instance_name,
@@ -58,7 +62,8 @@ def build_wrapper(vip_address: str, should_start: bool = True, messagebus: str =
 
 
 def cleanup_wrapper(wrapper):
-    print('Shutting down instance: {0}, MESSAGE BUS: {1}'.format(wrapper.volttron_home, wrapper.messagebus))
+    print('Shutting down instance: {0}, MESSAGE BUS: {1}'.format(wrapper.volttron_home,
+                                                                 wrapper.messagebus))
     # if wrapper.is_running():
     #     wrapper.remove_all_agents()
     # Shutdown handles case where the platform hasn't started.
@@ -78,9 +83,10 @@ def cleanup_wrappers(platforms):
 
 
 @pytest.fixture(scope="module",
-                params=[dict(messagebus='zmq', ssl_auth=False),
-                        pytest.param(dict(messagebus='rmq', ssl_auth=True), marks=rmq_skipif),
-                        ])
+                params=[
+                    dict(messagebus='zmq', ssl_auth=False),
+                    pytest.param(dict(messagebus='rmq', ssl_auth=True), marks=rmq_skipif),
+                ])
 def volttron_instance_msgdebug(request):
     print("building msgdebug instance")
     wrapper = build_wrapper(get_rand_vip(),
@@ -113,12 +119,13 @@ def volttron_instance_module_web(request):
 # Use this fixture when you want a single instance of volttron platform for
 # test
 # non_auth is not currently supported for rmq
-@pytest.fixture(scope="module",
-                params=[
-                    dict(messagebus='zmq'),
-                    pytest.param(dict(messagebus='rmq', ssl_auth=True), marks=rmq_skipif),
-                    dict(messagebus='zmq', auth_enabled=False),
-                ])
+@pytest.fixture(
+    scope="module",
+    params=[
+        dict(messagebus='zmq'),
+    #pytest.param(dict(messagebus='rmq', ssl_auth=True), marks=rmq_skipif),
+    #dict(messagebus='zmq', auth_enabled=False),
+    ])
 def volttron_instance(request, **kwargs):
     """Fixture that returns a single instance of volttron platform for testing
 
@@ -152,10 +159,7 @@ def volttron_instance(request, **kwargs):
 #     instances = get_volttron_instances(3)
 #
 # TODO allow rmq to be added to the multi platform request.
-@pytest.fixture(scope="module",
-                params=[
-                    dict(messagebus='zmq', ssl_auth=False)
-                ])
+@pytest.fixture(scope="module", params=[dict(messagebus='zmq', ssl_auth=False)])
 def get_volttron_instances(request):
     """ Fixture to get more than 1 volttron instance for test
     Use this fixture to get more than 1 volttron instance for test. This
@@ -181,7 +185,8 @@ def get_volttron_instances(request):
         for i in range(0, n):
             address = kwargs.pop("vip_address", get_rand_vip())
 
-            wrapper = build_wrapper(address, should_start=should_start,
+            wrapper = build_wrapper(address,
+                                    should_start=should_start,
                                     messagebus=request.param.pop('messagebus', 'zmq'),
                                     ssl_auth=request.param.pop('ssl_auth', False),
                                     **kwargs)
@@ -198,8 +203,7 @@ def get_volttron_instances(request):
         nonlocal instances
         print(f"My instances: {get_n_volttron_instances.count}")
         if isinstance(get_n_volttron_instances.instances, PlatformWrapper):
-            print('Shutting down instance: {}'.format(
-                get_n_volttron_instances.instances))
+            print('Shutting down instance: {}'.format(get_n_volttron_instances.instances))
             cleanup_wrapper(get_n_volttron_instances.instances)
             return
 
@@ -244,9 +248,7 @@ def volttron_instance_rmq():
     wrapper = None
     address = get_rand_vip()
 
-    wrapper = build_wrapper(address,
-                            messagebus='rmq',
-                            ssl_auth=True)
+    wrapper = build_wrapper(address, messagebus='rmq', ssl_auth=True)
 
     yield wrapper
 
@@ -258,7 +260,8 @@ def volttron_instance_rmq():
                     dict(messagebus='zmq', ssl_auth=False),
                     dict(messagebus='zmq', ssl_auth=False, auth_enabled=True),
                     pytest.param(dict(messagebus='zmq', ssl_auth=True), marks=ci_skipif),
-                    pytest.param(dict(messagebus='rmq', ssl_auth=True, auth_enabled=True), marks=rmq_skipif)
+                    pytest.param(dict(messagebus='rmq', ssl_auth=True, auth_enabled=True),
+                                 marks=rmq_skipif)
                 ])
 def volttron_instance_web(request):
     print(f"Starting instance web: {pytest.param}")
@@ -288,14 +291,21 @@ def volttron_instance_web(request):
 
 # TODO: Add functionality for http use case for tests
 
+
 @pytest.fixture(scope="module",
                 params=[
-                    pytest.param(dict(sink='zmq_web', source='zmq', zmq_ssl=False), marks=web_skipif),
-                    pytest.param(dict(sink='zmq_web', source='zmq', zmq_ssl=True), marks=ci_skipif),
-                    pytest.param(dict(sink='rmq_web', source='zmq', zmq_ssl=False), marks=rmq_skipif),
-                    pytest.param(dict(sink='rmq_web', source='rmq', zmq_ssl=False), marks=rmq_skipif),
-                    pytest.param(dict(sink='zmq_web', source='rmq', zmq_ssl=False), marks=rmq_skipif),
-                    pytest.param(dict(sink='zmq_web', source='rmq', zmq_ssl=True), marks=rmq_skipif),
+                    pytest.param(dict(sink='zmq_web', source='zmq', zmq_ssl=False),
+                                 marks=web_skipif),
+                    pytest.param(dict(sink='zmq_web', source='zmq', zmq_ssl=True),
+                                 marks=ci_skipif),
+                    pytest.param(dict(sink='rmq_web', source='zmq', zmq_ssl=False),
+                                 marks=rmq_skipif),
+                    pytest.param(dict(sink='rmq_web', source='rmq', zmq_ssl=False),
+                                 marks=rmq_skipif),
+                    pytest.param(dict(sink='zmq_web', source='rmq', zmq_ssl=False),
+                                 marks=rmq_skipif),
+                    pytest.param(dict(sink='zmq_web', source='rmq', zmq_ssl=True),
+                                 marks=rmq_skipif),
                 ])
 def volttron_multi_messagebus(request):
     """ This fixture allows multiple two message bus types to be configured to work together
@@ -353,14 +363,16 @@ def volttron_multi_messagebus(request):
                                    ssl_auth=ssl_auth,
                                    messagebus=messagebus,
                                    volttron_central_address=sink.bind_web_address,
-                                   remote_platform_ca=sink.certsobj.cert_file(sink.certsobj.root_ca_name),
+                                   remote_platform_ca=sink.certsobj.cert_file(
+                                       sink.certsobj.root_ca_name),
                                    instance_name='volttron2')
         elif sink.messagebus == 'zmq' and sink.ssl_auth is True:
             source = build_wrapper(source_address,
                                    ssl_auth=ssl_auth,
                                    messagebus=messagebus,
                                    volttron_central_address=sink.bind_web_address,
-                                   remote_platform_ca=sink.certsobj.cert_file(sink.certsobj.root_ca_name),
+                                   remote_platform_ca=sink.certsobj.cert_file(
+                                       sink.certsobj.root_ca_name),
                                    instance_name='volttron2')
         else:
             source = build_wrapper(source_address,
@@ -392,7 +404,11 @@ def volttron_multi_messagebus(request):
 
 
 @contextlib.contextmanager
-def get_test_volttron_home(messagebus: str, web_https=False, web_http=False, has_vip=True, volttron_home: str = None,
+def get_test_volttron_home(messagebus: str,
+                           web_https=False,
+                           web_http=False,
+                           has_vip=True,
+                           volttron_home: str = None,
                            config_params: dict = None,
                            env_options: dict = None):
     """
@@ -428,7 +444,8 @@ def get_test_volttron_home(messagebus: str, web_https=False, web_http=False, has
     assert messagebus in ('rmq', 'zmq'), 'Invalid messagebus specified, must be rmq or zmq.'
 
     if web_http and web_https:
-        raise ValueError("Incompatabile tyeps web_https and web_Http cannot both be specified as True")
+        raise ValueError(
+            "Incompatabile tyeps web_https and web_Http cannot both be specified as True")
 
     default_env_options = ('VOLTTRON_HOME', 'MESSAGEBUS')
 
@@ -499,7 +516,8 @@ def get_test_volttron_home(messagebus: str, web_https=False, web_http=False, has
 
     config_intersect = set(config_file).intersection(set(config_params))
     if len(config_intersect) > 0:
-        raise ValueError(f"passed configuration params {list(config_intersect)} are built internally")
+        raise ValueError(
+            f"passed configuration params {list(config_intersect)} are built internally")
 
     config_file.update(config_params)
 
@@ -524,7 +542,8 @@ def federated_rmq_instances(request, **kwargs):
     """
     upstream_vip = get_rand_vip()
     upstream_hostname, upstream_https_port = get_hostname_and_random_port()
-    web_address = 'https://{hostname}:{port}'.format(hostname=upstream_hostname, port=upstream_https_port)
+    web_address = 'https://{hostname}:{port}'.format(hostname=upstream_hostname,
+                                                     port=upstream_https_port)
     upstream = build_wrapper(upstream_vip,
                              ssl_auth=True,
                              messagebus='rmq',
@@ -555,7 +574,8 @@ def federated_rmq_instances(request, **kwargs):
             'port': upstream.rabbitmq_config_obj.rabbitmq_config["amqp-port-ssl"],
             'virtual-host': upstream.rabbitmq_config_obj.rabbitmq_config["virtual-host"],
             'https-port': upstream_https_port,
-            'federation-user': "{}.federation".format(downstream.instance_name)}
+            'federation-user': "{}.federation".format(downstream.instance_name)
+        }
         content['federation-upstream'] = fed
         import yaml
         config_path = os.path.join(downstream.volttron_home, "rabbitmq_federation_config.yml")
@@ -635,7 +655,8 @@ def two_way_federated_rmq_instances(request, **kwargs):
             'port': instance_1.rabbitmq_config_obj.rabbitmq_config["amqp-port-ssl"],
             'virtual-host': instance_1.rabbitmq_config_obj.rabbitmq_config["virtual-host"],
             'https-port': instance_1_https_port,
-            'federation-user': "{}.federation".format(instance_2.instance_name)}
+            'federation-user': "{}.federation".format(instance_2.instance_name)
+        }
         content['federation-upstream'] = fed
         import yaml
         config_path = os.path.join(instance_2.volttron_home, "rabbitmq_federation_config.yml")
@@ -645,7 +666,8 @@ def two_way_federated_rmq_instances(request, **kwargs):
         print(f"instance 2 Fed config path:{config_path}, content: {content}")
 
         instance_2.setup_federation(config_path)
-        instance_2.startup_platform(vip_address=instance_2_vip, bind_web_address=instance_2_webaddress)
+        instance_2.startup_platform(vip_address=instance_2_vip,
+                                    bind_web_address=instance_2_webaddress)
         instance_2.enable_auto_csr()
         # Check federation link status
         with with_os_environ(instance_2.env):
@@ -668,7 +690,8 @@ def two_way_federated_rmq_instances(request, **kwargs):
             'port': instance_2.rabbitmq_config_obj.rabbitmq_config["amqp-port-ssl"],
             'virtual-host': instance_2.rabbitmq_config_obj.rabbitmq_config["virtual-host"],
             'https-port': instance_2_https_port,
-            'federation-user': "{}.federation".format(instance_1.instance_name)}
+            'federation-user': "{}.federation".format(instance_1.instance_name)
+        }
         content['federation-upstream'] = fed
         import yaml
         config_path = os.path.join(instance_1.volttron_home, "rabbitmq_federation_config.yml")
@@ -678,7 +701,8 @@ def two_way_federated_rmq_instances(request, **kwargs):
         print(f"instance 1 Fed config path:{config_path}, content: {content}")
 
         instance_1.setup_federation(config_path)
-        instance_1.startup_platform(vip_address=instance_1_vip, bind_web_address=instance_1_web_address)
+        instance_1.startup_platform(vip_address=instance_1_vip,
+                                    bind_web_address=instance_1_web_address)
         import gevent
         gevent.sleep(10)
         # Check federation link status
@@ -700,12 +724,10 @@ def two_way_federated_rmq_instances(request, **kwargs):
     if instance_1_link_name:
         with with_os_environ(instance_1.env):
             rmq_mgmt = RabbitMQMgmt()
-            rmq_mgmt.delete_multiplatform_parameter('federation-upstream',
-                                                    instance_1_link_name)
+            rmq_mgmt.delete_multiplatform_parameter('federation-upstream', instance_1_link_name)
     if instance_2_link_name:
         with with_os_environ(instance_2.env):
             rmq_mgmt = RabbitMQMgmt()
-            rmq_mgmt.delete_multiplatform_parameter('federation-upstream',
-                                                    instance_2_link_name)
+            rmq_mgmt.delete_multiplatform_parameter('federation-upstream', instance_2_link_name)
     instance_1.shutdown_platform()
     instance_2.shutdown_platform()

@@ -10,9 +10,9 @@ server_ssl_port: 8443
 # the pin number is used to verify the server is the correct server
 pin: 111115
 
-# VOLTTRON specific parameters
+# # VOLTTRON specific parameters
 volttron_address: tcp://127.0.0.1:22916
-volttron_serverkey: 3cW4_uELYPXj1PtRKUTBBF4JXXhYnytieFdUIbVR93g
+volttron_serverkey: Z35TNouvRDCxC1IdCEiJVPsWF5Mdgk5DKbbFriUZ1mo
 agent_publickey: B2C_0eWYkpvZb2BGwGSxu7QsoOpDxUtDenIHypaTuGQ
 agent_secretkey: TCN6b9RsmfSRuayD-VrOdqEM30qZjGvqIOdH3uZolv4
 

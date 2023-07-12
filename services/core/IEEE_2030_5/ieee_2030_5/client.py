@@ -276,10 +276,12 @@ class IEEE_2030_5_Client:
 
                 if not self.is_end_device_registered(ed, self._pin):
                     raise ValueError(f"Device is not registered on this server!")
-                self._update_list(ed.FunctionSetAssignmentsListLink.href, "FunctionSetAssignments",
-                                  self._fsa_map, self._fsa)
 
-                if ed.DERListLink:
+                if ed.FunctionSetAssignmentsListLink and ed.FunctionSetAssignmentsListLink.href:
+                    self._update_list(ed.FunctionSetAssignmentsListLink.href,
+                                      "FunctionSetAssignments", self._fsa_map, self._fsa)
+
+                if ed.DERListLink and ed.DERListLink.href:
                     derlist: m.DERList = self.__get_request__(ed.DERListLink.href)
                     self._der_map[derlist.href] = derlist
                     for index, der in enumerate(derlist.DER):
@@ -669,6 +671,10 @@ class AdminClient:
     def __close__(self):
         self._connection.close()
         self._connection = None
+
+    def get_fsa_list(self, end_device_index: int) -> m.FSAList:
+        url = self.get_url(f"edev/{end_device_index}/fsa")
+        return self.__get__(url)
 
     def get_enddevice_list(self, index: Optional[int] = None) -> m.EndDeviceList:
         url = self.get_url("enddevices", index)
