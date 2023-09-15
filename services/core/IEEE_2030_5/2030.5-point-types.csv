@@ -1,0 +1,5 @@
+Index,Description,accumulationBehaviour,commodity,dataQualifier,flowDirection,kind,powerOfTenMultiplier,uom,phase
+0,Active power in watts,12,1,,19,37,,63,
+1,Reactive power in vars,12,1,,19,37,,63,
+2,Voltage(s) in volts (one parameter for single phase systems and three parameters for three phase systems),12,1,,1,,,29,A
+3,Frequency in hertz,12,1,,1,,,33,

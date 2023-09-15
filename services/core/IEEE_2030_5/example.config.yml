@@ -1,0 +1,104 @@
+# required parameters
+cacertfile: ~/tls/certs/ca.crt
+keyfile: ~/tls/private/dev1.pem
+certfile: ~/tls/certs/dev1.crt
+server_hostname: WE40572
+
+# SSL defaults to 443
+server_ssl_port: 8443
+
+# the pin number is used to verify the 2030.5 server
+# see 2030.5 spec for usage.
+pin: 111115
+
+# Log the request and responses from the server.
+log_req_resp: true
+
+# http port defaults to none
+#server_http_port: 8080
+
+# publishes on the following subscriptions will
+# be available to create and POST readings to the
+# 2030.5 server.  In order not to clash we name the subscriptions
+# and reference them in the mirror_usage_points section.
+subscriptions:
+  - name: Inverter
+    # all topic to subscribe to
+    topic: devices/inverter/all
+    # point mapping from the device to the 2030.5 server.
+    mapping: config://inverter.csv
+
+    # Enable 2030.5 control with rules in this list.  Each entry
+    # is POINT = VALUE anded together.  If the value is tru then
+    # 2030.5 control can happen.
+    control_rules:
+      BESS_SETOP_REQ: 3
+
+# Duing the connection with 2030.5 server the information is posted
+# to the server.
+#
+# The serial number of the device_info is used to generate
+# mrids for the mirror usage points if none is specified in the
+# mapping file.
+#
+# See IEEE Std 2030.5-2018 Figure Figure B.34—DER info types and mapping
+device_info:
+  mfDate: 2023-01-01T00:00:00Z
+  mfInfo: NORTHERN RELIABILITY
+  # The manufacturer’s IANA Enterprise Number from
+  # https://www.iana.org/assignments/enterprise-numbers/ Northern Reliability
+  # does not have one so we are using 9876543210
+  #
+  # This number is important because it is used when mrids are generated for
+  # mirror usage points and readings.  (Note that you can specify mrids in
+  # the point mapping)
+  mfID: 9876543210
+  mfModel: BESS-220
+  mfSerNum: SC200-2111002
+  swVer: 1.0
+
+  # PowerSourceType can be one of the following
+  # 0 - none
+  # 1 - mains
+  # 2 - battery
+  # 3 - local generation
+  # 4 - emergency
+  # 5 - unknown
+  primaryPower: 1
+
+  # seconds
+  pollRate: 900
+
+  # To create the bitmap for functionsImplemented use IEEE Std 2030.5-2018
+  # Figure B.15—DeviceInformation functionsImplemented bitmap
+  #
+  # Enter the 21-bit binary number for the functionsImplemented
+  functionsImplemented: "101101111010001000001"
+
+# This is the nameplate ratings that should be on the
+# device itself.
+#
+# The following entries are for DERCapability and DERSettings.
+#
+# See IEEE Std 2030.5-2018 Figure Figure B.34—DER info types and mapping
+# to IEEE Std 1547-2018
+#
+# For DERCapabilities, consult your DER vendor for the correct values for max and
+# mins to use.  These are usually hard coded by the vendor for protecting the equipment
+# and/or customers.
+#
+# For each default value in the DERCapability, if overwritable there will be
+# a corresponding DERSetting that is the "runtime" value.
+der_capability:
+  # See DERControlType from IEEE Std 2030.5-2018 Figure 34-DER info types
+  modesSupported: "1111111100000000"
+  rtgMaxChargeRateW:
+    multiplier: 10
+    value: 100
+  rtgMaxDischargeRateW:
+    multiplier: 10
+    value: 100
+
+der_settings:
+  # Only enable charge and discharge modes
+  modesEnabled: "1100000000000000"

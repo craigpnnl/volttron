@@ -1,0 +1,7 @@
+pvlib==0.10.1 
+nicegui==1.2.24
+# 7/13/23 - 2.0 just came out, but xsd-pydantic has not been updated to use it yet.
+pydantic==1.10.11
+xsdata==23.6
+xsdata-pydantic[lxml]==22.10
+blinker==1.6.2
