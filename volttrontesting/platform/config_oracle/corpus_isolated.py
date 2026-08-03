@@ -16,9 +16,18 @@ covers behavior classes:
 - the full CLI > env > file > defaults precedence matrix, asserted at
   the SAME key across all four levels
 - `--help` / `--version` text
-- a documented, input-triggerable crash in the CURRENT `ListAction`
-  (see `list_empty_value_crash` below) that Phase 1 freezes as-is,
-  per the characterization mandate: this phase does not fix it.
+- two deliberate Phase 3 (VO-030) bug fixes, each with its golden
+  updated to match the new, correct behavior (every other golden in
+  this corpus stays frozen against the pre-Phase-3 baseline):
+  - VO-031 (`list_empty_value_crash`): an empty `ListAction` value
+    (e.g. `--list ""`) used to reach `list(None)` and raise an
+    unhandled `TypeError`; it now produces a clean `parser.error(...)`
+    (exit code 2).
+  - VO-032 (`list_config_file_minus_prefix_errors`): a config-file
+    value beginning with `-` used to be emitted as two tokens and
+    misread as a new flag ("expected one argument"); it now emits a
+    single `--key=value` token and parses successfully, matching the
+    CLI's own working `--list=-b,c` form.
 
 Each `Case.build` callable takes the loaded `config` module and
 returns either a bare `ArgumentParser` (using `Case.argv`/`Case.env`
@@ -354,21 +363,27 @@ def _build_list_config_file_plus(config):
 
 
 def _build_list_config_file_minus_fails(config):
-    # DOCUMENTED CURRENT LIMITATION, not a bug we're fixing here: a
-    # leading `-` value sourced from a config file is indistinguishable,
-    # to argparse's option-consuming logic, from "the next token looks
-    # like a flag" -- the same ambiguity that bites the CLI's
-    # SPACE-separated form (`--list -b,c`, as opposed to the working
-    # `--list=-b,c` equals-joined form). Config files always emit the
-    # option and its value as two SEPARATE tokens (see
-    # `ConfigFileAction.__call__`, the `else: arg_strings.append(opt);
-    # arg_strings.extend(args)` branch at config.py:208-211), so there
-    # is no config-file syntax that reaches the working `=`-joined
-    # path: a leading `-` value from a config file always hits this
-    # error. The leading `!` and `+` forms work fine from a config file
-    # (see the two cases above) because they don't start with a
-    # character argparse treats as an option prefix. This case freezes
-    # that asymmetry as current behavior.
+    # VO-032 (Phase 3, VO-030): a leading `-` value sourced from a
+    # config file used to be indistinguishable, to argparse's
+    # option-consuming logic, from "the next token looks like a flag"
+    # -- the same ambiguity that bites the CLI's SPACE-separated form
+    # (`--list -b,c`, as opposed to the working `--list=-b,c`
+    # equals-joined form). Config files always emitted the option and
+    # its value as TWO separate tokens (see the old
+    # `ConfigFileAction.__call__`, `else: arg_strings.append(opt);
+    # arg_strings.extend(args)` branch), so there was no config-file
+    # syntax that reached the working `=`-joined path; a leading `-`
+    # value from a config file always hit this error, even though the
+    # `!` and `+` forms worked fine from a config file (see the two
+    # cases above) because they don't start with a character argparse
+    # treats as an option prefix. `ConfigFileAction.__call__` now
+    # emits a single `--key=value` token instead (the same form that
+    # already worked from the CLI), so this case's outcome flips from
+    # an error to a successful difference-set namespace; the golden
+    # is updated accordingly (see the commit message for the before/
+    # after values). The function/case name is left unchanged even
+    # though it no longer "fails", to keep the golden-file diff
+    # scoped to values, not an identifier rename.
     tmp = _tmpdir()
     path = _write_config(tmp, "list_minus.conf", "--list=-b,c\n")
     parser = config.ArgumentParser(prog="case-prog")
@@ -398,10 +413,22 @@ def _build_list_for_crash(config):
 
 
 LIST_ACTION_CRASH_CASE = Case(
+    # VO-031 (Phase 3, VO-030): an empty `--list` value used to reach
+    # `list(None)` in `ListAction.__call__` and raise an unhandled
+    # `TypeError`, which this case froze via `expect_crash=True` (see
+    # `harness.Case.expect_crash`'s docstring). `ListAction.__call__`
+    # now refuses the operation with `parser.error(...)` instead
+    # (exit code 2, per data-invariants Rule 2: refuse rather than
+    # silently default), which `run_case` already catches via its
+    # unconditional `except SystemExit` branch. `expect_crash` is
+    # therefore now `False`: nothing raises an uncaught exception any
+    # more. The case_id keeps the word "crash" to keep the golden-file
+    # diff scoped to values, not an identifier rename; the case now
+    # documents the FIXED behavior, not the crash.
     "list_empty_value_crash",
     _build_list_for_crash,
     argv=["--list", ""],
-    expect_crash=True,
+    expect_crash=False,
 )
 
 
