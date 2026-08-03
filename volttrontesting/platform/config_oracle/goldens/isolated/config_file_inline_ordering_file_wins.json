@@ -1,0 +1,12 @@
+{
+  "case_id": "config_file_inline_ordering_file_wins",
+  "error_message": null,
+  "exception_message": null,
+  "exception_type": null,
+  "exit_code": null,
+  "namespace": {
+    "key": "fromfile"
+  },
+  "stderr": "",
+  "stdout": ""
+}

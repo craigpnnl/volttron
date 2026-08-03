@@ -217,15 +217,62 @@ def _build_inline_placement(config):
     # environment variables, instead of being prepended ahead of
     # everything (the default). This case only proves `inline=True`
     # still parses successfully end to end (exercises the `inline`
-    # return branch at config.py:214); it does not attempt to
-    # distinguish inline vs. non-inline ordering against a second cli
-    # arg, which the contract flags as a narrower nuance.
+    # return branch at config.py:214). The ordering DIFFERENCE between
+    # inline and prepend mode, against a conflicting second source, is
+    # now pinned separately by `_build_inline_vs_prepend_ordering`
+    # below (`config_file_prepend_ordering_cli_wins` /
+    # `config_file_inline_ordering_file_wins`).
     tmp = _tmpdir()
     path = _write_config(tmp, "inline.conf", "--foo fromfile\n")
     parser = config.ArgumentParser(prog="case-prog")
     parser.add_argument("-c", "--config", action="parse_config", inline=True)
     parser.add_argument("--foo")
     return parser, ["--config", path], None
+
+
+def _build_inline_vs_prepend_ordering(inline):
+    # Guido's MEDIUM finding (Phase 1 review): the case above proves
+    # `inline=True` parses, but never proves the ordering DIFFERENCE
+    # between `inline` and the default (prepend) mode -- the exact
+    # behavior Phase 3 rewrites (config.py:214: `_preprocess_args`
+    # returns `config_args + env_args + cli_args`; `inline=True` routes
+    # the config file's expansion into `cli_args` at the `--config`
+    # flag's OWN position instead of into the prepended `config_args`
+    # bucket).
+    #
+    # Both cases below use the SAME argv (`--key fromcli --config
+    # <path>`) and the SAME config file (`--key fromfile`) -- a CLI
+    # source and a config-file source CONFLICTING on the same dest,
+    # `--key`. Argparse's plain `store` action keeps only the LAST
+    # occurrence of a repeated option in the assembled arg stream, so
+    # which source "wins" pins exactly which bucket the config
+    # expansion landed in:
+    #
+    # - default (prepend, inline=False): config_args=[--key fromfile],
+    #   cli_args=[--key fromcli]. Combined stream is
+    #   "--key fromfile --key fromcli" -> the CLI value comes LAST ->
+    #   namespace.key == "fromcli".
+    # - inline=True: config_args=[], cli_args=[--key fromcli, (file
+    #   expansion inserted here) --key fromfile]. Combined stream is
+    #   "--key fromcli --key fromfile" -> the FILE value now comes
+    #   LAST (because inline splices it in right after --config,
+    #   which is textually after the initial "--key fromcli") ->
+    #   namespace.key == "fromfile".
+    #
+    # A rewrite that silently inverts inline-vs-prepend ordering flips
+    # which of these two wins, which is exactly what this pair of
+    # goldens is here to catch.
+    def _build(config):
+        tmp = _tmpdir()
+        path = _write_config(tmp, "ordering.conf", "--key fromfile\n")
+        parser = config.ArgumentParser(prog="case-prog")
+        parser.add_argument(
+            "-c", "--config", action="parse_config", inline=inline
+        )
+        parser.add_argument("--key")
+        return parser, ["--key", "fromcli", "--config", path], None
+
+    return _build
 
 
 CONFIG_FILE_CASES = [
@@ -245,6 +292,14 @@ CONFIG_FILE_CASES = [
         _build_config_disallowed_option,
     ),
     Case("config_file_inline_placement", _build_inline_placement),
+    Case(
+        "config_file_prepend_ordering_cli_wins",
+        _build_inline_vs_prepend_ordering(inline=False),
+    ),
+    Case(
+        "config_file_inline_ordering_file_wins",
+        _build_inline_vs_prepend_ordering(inline=True),
+    ),
 ]
 
 
