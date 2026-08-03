@@ -65,6 +65,19 @@ INSTALL_CASES = [
             "20",
         ],
     ),
+    Case(
+        # Guido's LOW-MEDIUM finding (Phase 1 review): the 9 real-
+        # subparser cases were all happy-path. `install_path` is a
+        # required positional (install_agents.py:461); omitting it
+        # must produce the exact same `parser.error(...)` message and
+        # exit code before AND after Phase 3, since the operator's
+        # HARD constraint (100%-identical auth/agent/config-store
+        # behavior) covers error surfaces too, not just successful
+        # parses.
+        "vctl_install_missing_required_positional",
+        _build(None),
+        argv=["install"],
+    ),
 ]
 
 AUTH_CASES = [
@@ -98,6 +111,15 @@ AUTH_CASES = [
         "vctl_auth_keypair",
         _build(None),
         argv=["auth", "keypair"],
+    ),
+    Case(
+        # Guido's LOW-MEDIUM finding: unknown subcommand under `auth`
+        # must produce the exact same argparse "invalid choice" error
+        # (control_auth.py:768-843's `auth_subparsers`), including the
+        # full choice list, before AND after Phase 3.
+        "vctl_auth_unknown_subcommand",
+        _build(None),
+        argv=["auth", "bogus-subcommand"],
     ),
 ]
 
@@ -142,6 +164,22 @@ CONFIG_STORE_CASES = [
         "vctl_config_delete_all",
         _build(None),
         argv=["config", "delete", "myagent", "--all"],
+    ),
+    Case(
+        # Guido's LOW-MEDIUM finding: an unrecognized flag to
+        # `config store` (control_config.py:156-208's
+        # `config_store_store`) must produce the exact same
+        # "unrecognized arguments" error and exit code before AND
+        # after Phase 3.
+        "vctl_config_store_bad_argument_errors",
+        _build(None),
+        argv=[
+            "config",
+            "store",
+            "myagent",
+            "myname",
+            "--bogus-flag",
+        ],
     ),
 ]
 

@@ -1,0 +1,10 @@
+{
+  "case_id": "vctl_config_store_bad_argument_errors",
+  "error_message": "usage: vctl command [OPTIONS] ...\nvctl: error: unrecognized arguments: --bogus-flag",
+  "exception_message": null,
+  "exception_type": null,
+  "exit_code": 2,
+  "namespace": null,
+  "stderr": "usage: vctl command [OPTIONS] ...\nvctl: error: unrecognized arguments: --bogus-flag\n",
+  "stdout": ""
+}
