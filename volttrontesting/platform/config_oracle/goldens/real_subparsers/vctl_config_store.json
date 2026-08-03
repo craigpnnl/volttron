@@ -1,0 +1,27 @@
+{
+  "case_id": "vctl_config_store",
+  "error_message": null,
+  "exception_message": null,
+  "exception_type": null,
+  "exit_code": null,
+  "namespace": {
+    "command": "config",
+    "config_type": "json",
+    "debug": false,
+    "func": "<callable:add_config_to_store>",
+    "identity": "myagent",
+    "infile": "/tmp/config_oracle_fixed_vctl_config_store/infile.json",
+    "json": false,
+    "log": null,
+    "log_config": null,
+    "msgdebug": null,
+    "name": "myname",
+    "store_commands": "store",
+    "timeout": 60,
+    "verboseness": 30,
+    "vip_address": "ipc://@case-vip-address",
+    "volttron_home": "/case/volttron_home"
+  },
+  "stderr": "",
+  "stdout": ""
+}
