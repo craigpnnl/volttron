@@ -1,0 +1,10 @@
+{
+  "case_id": "list_empty_value_crash",
+  "error_message": null,
+  "exception_message": "'NoneType' object is not iterable",
+  "exception_type": "TypeError",
+  "exit_code": null,
+  "namespace": null,
+  "stderr": "",
+  "stdout": ""
+}

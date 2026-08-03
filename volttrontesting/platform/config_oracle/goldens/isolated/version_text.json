@@ -1,0 +1,10 @@
+{
+  "case_id": "version_text",
+  "error_message": null,
+  "exception_message": null,
+  "exception_type": null,
+  "exit_code": 0,
+  "namespace": null,
+  "stderr": "",
+  "stdout": "case-prog 1.2.3\n"
+}

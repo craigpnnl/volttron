@@ -1,0 +1,14 @@
+{
+  "case_id": "list_difference_bang",
+  "error_message": null,
+  "exception_message": null,
+  "exception_type": null,
+  "exit_code": null,
+  "namespace": {
+    "list": [
+      "a"
+    ]
+  },
+  "stderr": "",
+  "stdout": ""
+}

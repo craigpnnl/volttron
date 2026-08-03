@@ -1,0 +1,12 @@
+{
+  "case_id": "config_file_inline_placement",
+  "error_message": null,
+  "exception_message": null,
+  "exception_type": null,
+  "exit_code": null,
+  "namespace": {
+    "foo": "fromfile"
+  },
+  "stderr": "",
+  "stdout": ""
+}

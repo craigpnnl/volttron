@@ -1,0 +1,12 @@
+{
+  "case_id": "precedence_defaults_only",
+  "error_message": null,
+  "exception_message": null,
+  "exception_type": null,
+  "exit_code": null,
+  "namespace": {
+    "key": "from_default"
+  },
+  "stderr": "",
+  "stdout": ""
+}

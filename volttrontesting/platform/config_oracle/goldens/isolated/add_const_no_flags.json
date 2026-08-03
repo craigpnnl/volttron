@@ -1,0 +1,12 @@
+{
+  "case_id": "add_const_no_flags",
+  "error_message": null,
+  "exception_message": null,
+  "exception_type": null,
+  "exit_code": null,
+  "namespace": {
+    "verboseness": null
+  },
+  "stderr": "",
+  "stdout": ""
+}

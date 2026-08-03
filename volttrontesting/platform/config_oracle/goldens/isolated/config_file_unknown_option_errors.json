@@ -1,0 +1,10 @@
+{
+  "case_id": "config_file_unknown_option_errors",
+  "error_message": "usage: case-prog [-h] [-c ==SUPPRESS==] [--foo FOO]\ncase-prog: error: /tmp/config_oracle_fixed_unknown_option_errors/unknown_errors.conf (line 0): unknown option: --nosuch",
+  "exception_message": null,
+  "exception_type": null,
+  "exit_code": 2,
+  "namespace": null,
+  "stderr": "usage: case-prog [-h] [-c ==SUPPRESS==] [--foo FOO]\ncase-prog: error: /tmp/config_oracle_fixed_unknown_option_errors/unknown_errors.conf (line 0): unknown option: --nosuch\n",
+  "stdout": ""
+}

@@ -1,0 +1,10 @@
+{
+  "case_id": "list_config_file_minus_prefix_errors",
+  "error_message": "usage: case-prog [-h] [-c ==SUPPRESS==] [--list LIST]\ncase-prog: error: argument --list: expected one argument",
+  "exception_message": null,
+  "exception_type": null,
+  "exit_code": 2,
+  "namespace": null,
+  "stderr": "usage: case-prog [-h] [-c ==SUPPRESS==] [--list LIST]\ncase-prog: error: argument --list: expected one argument\n",
+  "stdout": ""
+}

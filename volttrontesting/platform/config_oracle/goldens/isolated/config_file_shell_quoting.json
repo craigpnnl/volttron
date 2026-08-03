@@ -1,0 +1,13 @@
+{
+  "case_id": "config_file_shell_quoting",
+  "error_message": null,
+  "exception_message": null,
+  "exception_type": null,
+  "exit_code": null,
+  "namespace": {
+    "escaped": "say hi",
+    "greeting": "hello world"
+  },
+  "stderr": "",
+  "stdout": ""
+}
