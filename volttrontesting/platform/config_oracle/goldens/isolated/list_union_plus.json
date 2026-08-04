@@ -1,0 +1,18 @@
+{
+  "case_id": "list_union_plus",
+  "error_message": null,
+  "exception_message": null,
+  "exception_type": null,
+  "exit_code": null,
+  "namespace": {
+    "list": [
+      "a",
+      "b",
+      "c",
+      "d",
+      "e"
+    ]
+  },
+  "stderr": "",
+  "stdout": ""
+}

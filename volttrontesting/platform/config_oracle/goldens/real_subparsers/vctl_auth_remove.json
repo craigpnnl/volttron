@@ -1,0 +1,26 @@
+{
+  "case_id": "vctl_auth_remove",
+  "error_message": null,
+  "exception_message": null,
+  "exception_type": null,
+  "exit_code": null,
+  "namespace": {
+    "command": "auth",
+    "debug": false,
+    "func": "<callable:remove_auth>",
+    "indices": [
+      3
+    ],
+    "json": false,
+    "log": null,
+    "log_config": null,
+    "msgdebug": null,
+    "store_commands": "remove",
+    "timeout": 60,
+    "verboseness": 30,
+    "vip_address": "ipc://@case-vip-address",
+    "volttron_home": "/case/volttron_home"
+  },
+  "stderr": "",
+  "stdout": ""
+}

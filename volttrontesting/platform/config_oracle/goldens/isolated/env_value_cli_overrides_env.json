@@ -1,0 +1,12 @@
+{
+  "case_id": "env_value_cli_overrides_env",
+  "error_message": null,
+  "exception_message": null,
+  "exception_type": null,
+  "exit_code": null,
+  "namespace": {
+    "greeting": "from-cli"
+  },
+  "stderr": "",
+  "stdout": ""
+}

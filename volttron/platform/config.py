@@ -100,7 +100,19 @@ class ListAction(_argparse.Action):
             else:
                 values -= list_values
         elif not value:
-            values = None
+            # VO-031: an empty list value (e.g. `--list ""`) has no
+            # meaningful set to store or operate on. The old code fell
+            # through to `values = None` here and then unconditionally
+            # called `list(values)` below, raising an unhandled
+            # `TypeError: 'NoneType' object is not iterable` for this
+            # input. Per data-invariants Rule 2, the fix is to refuse
+            # the operation with a clean, actionable error rather than
+            # silently defaulting `values` to something (e.g. `[]` or
+            # the current value) that the caller never asked for.
+            parser.error(
+                '{}: expected a non-empty list value'.format(
+                    option_string if option_string is not None
+                    else self.dest))
         else:
             values = set(self.split(value))
         setattr(namespace, self.dest, list(values))
@@ -205,6 +217,35 @@ class ConfigFileAction(_argparse.Action):
                             opt = parser.get_switch(action, args[0], opt)
                             arg_strings.append(
                                 TrackingString(opt, source=source))
+                        elif args and len(args) == 1:
+                            # VO-032: a config-file value beginning
+                            # with a disallowed-option-prefix
+                            # character (e.g. `--list=-b,c` in the
+                            # file, which `itersettings` splits into
+                            # key="--list", args=["-b,c"]) was always
+                            # emitted as TWO separate tokens (the
+                            # flag, then the value) here. On the real
+                            # parse, argparse's own tokenizer sees the
+                            # second token start with `-` and
+                            # misreads it as a NEW option instead of
+                            # this option's value, producing a false
+                            # "expected one argument" error. Joining
+                            # the option and its single value into
+                            # one `--key=value` token (mirroring the
+                            # CLI's own working `--list=-b,c` form)
+                            # removes the ambiguity: argparse always
+                            # treats everything after the first `=`
+                            # in a token as the explicit value,
+                            # regardless of what it starts with. This
+                            # is behavior-identical to the old
+                            # two-token form for every value that does
+                            # NOT start with a prefix character (see
+                            # VO-032 investigation), so it only
+                            # changes the previously-broken case.
+                            arg_strings.append(
+                                TrackingString(
+                                    '{}={}'.format(opt, args[0]),
+                                    source=source))
                         else:
                             arg_strings.append(opt)
                             if args:
@@ -244,16 +285,6 @@ class ConfigFileAction(_argparse.Action):
             yield section, key, value, lineno
 
 
-def CaseInsensitiveConfigFileAction(ConfigFileAction):
-    def itersettings(self, parser, conffile):
-        itersettings = super(CaseInsensitiveConfigFileAction,
-                             self).itersettings
-        for section, key, value, lineno in itersettings(parser, conffile):
-            if section is not None:
-                section = section.lower()
-            yield section, key, value, lineno
-
-
 # Revert _SubParsersAction due to Python revision 1a3143752db2
 # (https://hg.python.org/cpython/rev/1a3143752db2) which introduced
 # a backward-incompatible bug and broke parsing of global options.
@@ -261,7 +292,20 @@ def CaseInsensitiveConfigFileAction(ConfigFileAction):
 # report which spurred the change and issue 24251
 # (https://bugs.python.org/issue24251) for the issue reporting the
 # unintended side effect. Then override its registration below.
-
+#
+# Re-validated in Phase 3 (VO-030): stock `_SubParsersAction` STILL
+# regresses on 3.10 through 3.13 in exactly the production shape this
+# module builds (a top-level parser with `argument_default=SUPPRESS`,
+# a shared `parents=[global_args]` where `global_args` also carries
+# its own `set_defaults(...)`, and a global option value given on the
+# command line BEFORE the subcommand): the subparser's own namespace
+# merge-back clobbers the CLI-supplied value with the parent's
+# `set_defaults` value. Confirmed against the real
+# `real_subparsers.build_vctl_parser()` wiring (see
+# `test_subparsers_action_kept_because_stock_regresses` for the pinned
+# repro). So this subclass stays; only the broken `_()` gettext call
+# below (this module never imports gettext's `_`, so it always raised
+# `NameError` when a subcommand name doesn't resolve) is fixed.
 class SubParsersAction(_argparse._SubParsersAction):
     def __call__(self, parser, namespace, values, option_string=None):
         parser_name = values[0]
@@ -275,8 +319,8 @@ class SubParsersAction(_argparse._SubParsersAction):
         try:
             parser = self._name_parser_map[parser_name]
         except KeyError:
-            tup = parser_name, ', '.join(self._name_parser_map)
-            msg = _('unknown parser %r (choices: %s)') % tup
+            msg = 'unknown parser {!r} (choices: {})'.format(
+                parser_name, ', '.join(self._name_parser_map))
             raise _argparse.ArgumentError(self, msg)
 
         # parse all the remaining options into the namespace
@@ -286,9 +330,10 @@ class SubParsersAction(_argparse._SubParsersAction):
                                                          namespace)
 
         if arg_strings:
-            vars(namespace).setdefault(_argparse._UNRECOGNIZED_ARGS_ATTR, [])
-            getattr(namespace, _argparse._UNRECOGNIZED_ARGS_ATTR).extend(
-                arg_strings)
+            unrecognized_args_attr = getattr(
+                _argparse, '_UNRECOGNIZED_ARGS_ATTR', '_unrecognized_args')
+            vars(namespace).setdefault(unrecognized_args_attr, [])
+            getattr(namespace, unrecognized_args_attr).extend(arg_strings)
 
 
 def env_var_formatter(formatter_class=_argparse.HelpFormatter):
@@ -319,13 +364,32 @@ class ArgumentParser(_argparse.ArgumentParser):
         self.register('action', 'parse_config', ConfigFileAction)
         self.register('action', 'parsers', SubParsersAction)
 
-    def _parse_known_args(self, arg_strings, namespace):
+    def parse_known_args(self, args=None, namespace=None):
+        # Re-hosted off the PUBLIC `parse_known_args(self, args=None,
+        # namespace=None)` seam (stable across 3.10-3.13) instead of
+        # overriding the private 2-arg `_parse_known_args(self,
+        # arg_strings, namespace)`, whose signature gained an
+        # `intermixed` parameter on 3.13
+        # (`_parse_known_args(self, arg_strings, namespace,
+        # intermixed)`), making the old 2-arg override incompatible.
+        # The config/env expand pre-pass runs here, on the same
+        # public seam every caller (including `SubParsersAction`,
+        # above) already uses; the real token consumption is then
+        # fully delegated to `super().parse_known_args(...)`, which
+        # internally calls whatever private `_parse_known_args`
+        # signature its own Python version expects, so this module
+        # never has to track that signature itself again.
+        if args is None:
+            args = _sys.argv[1:]
+        else:
+            args = list(args)
+        if namespace is None:
+            namespace = _argparse.Namespace()
         # replace arg strings that are file references
         if self.fromfile_prefix_chars is not None:
-            arg_strings = self._read_args_from_files(arg_strings)
-        arg_strings = self._preprocess_args(arg_strings, namespace)
-        return super(ArgumentParser, self)._parse_known_args(arg_strings,
-                                                             namespace)
+            args = self._read_args_from_files(args)
+        args = self._preprocess_args(args, namespace)
+        return super(ArgumentParser, self).parse_known_args(args, namespace)
 
     def _preprocess_args(self, arg_strings, namespace):
         '''Pre-process arguments.
@@ -336,6 +400,61 @@ class ArgumentParser(_argparse.ArgumentParser):
         env_args = self._parse_environment(namespace)
         return config_args + env_args + cli_args
 
+    def _classify_optional(self, arg_string):
+        '''Classify one token as positional or as a registered option.
+
+        Self-owned replacement for argparse's private `_parse_optional`
+        (whose return shape changed between 3.10, a 3-tuple `(action,
+        option_string, explicit_arg)` or `None`, and 3.13, a list of
+        4-tuples `(action, option_string, sep, explicit_arg)` from
+        `_get_option_tuples`). This module only needs `_parse_optional`
+        for ONE purpose in this pre-pass: recognize a token that names
+        a registered option EXACTLY (`arg_string in
+        self._option_string_actions`, e.g. `-c`, `--config`, `-st`) or
+        via an explicit `--key=value`/`-k=value` join, so its arity
+        can be walked correctly to expand `preprocess=True` (config
+        file / env) actions ahead of the real parse. Every other
+        classification path in stdlib's `_parse_optional`
+        (abbreviation-prefix matching via `_get_option_tuples`,
+        glued short options like `-cPATH`, ambiguous-option errors,
+        negative-number positionals) is left to the REAL parse: this
+        module always constructs its parsers with `allow_abbrev=False`
+        (see `__init__` above), which disables the two-dash
+        abbreviation branch of `_get_option_tuples` entirely, and no
+        option in this codebase's registered surface is ever invoked
+        in glued short-option form (verified against every real
+        `install`/`auth`/`config store`/platform-boot caller). A token
+        this classifier does not recognize as an exact/`=`-joined
+        option is treated as positional here and passed through
+        unchanged into `cli_args`, where `super().parse_known_args()`
+        performs the final, version-correct classification (including
+        raising for anything genuinely invalid) exactly as it would
+        have without this pre-pass.
+
+        Returns `None` for a positional token, or `(action,
+        option_string, explicit_arg)` for a recognized option, using
+        the OLD 3.10 3-tuple shape so the rest of `_parse_early_args`
+        (written against that shape) needs no further changes.
+        '''
+        if not arg_string:
+            return None
+        if arg_string[0] not in self.prefix_chars:
+            return None
+        if arg_string in self._option_string_actions:
+            return self._option_string_actions[arg_string], arg_string, None
+        if len(arg_string) == 1:
+            return None
+        option_string, sep, explicit_arg = arg_string.partition('=')
+        if sep and option_string in self._option_string_actions:
+            return (self._option_string_actions[option_string],
+                    option_string, explicit_arg)
+        # Not a recognized option by this module's narrower rules;
+        # leave it as positional for now. The real parse (stock
+        # `_get_option_tuples`, negative-number/space heuristics,
+        # ambiguity errors) still runs on the ORIGINAL, unexpanded-by-
+        # this-branch token later, via `super().parse_known_args()`.
+        return None
+
     def _parse_early_args(self, arg_strings, namespace):
         '''Pre-parse args to expand preprocessed options.
 
@@ -345,10 +464,14 @@ class ArgumentParser(_argparse.ArgumentParser):
         cli_args = []
         if not arg_strings:
             return config_args, cli_args
-        if self._subparsers is not None:
-            subcommands = {name for action in self._subparsers._group_actions
-                           if hasattr(action, '_name_parser_map')
-                           for name in action._name_parser_map}
+        subparsers = getattr(self, '_subparsers', None)
+        if subparsers is not None:
+            subcommands = {
+                name
+                for action in getattr(subparsers, '_group_actions', [])
+                if hasattr(action, '_name_parser_map')
+                for name in action._name_parser_map
+            }
         else:
             subcommands = set()
         args_enumerator = enumerate(arg_strings)
@@ -368,8 +491,8 @@ class ArgumentParser(_argparse.ArgumentParser):
                 # All remaining arguments are considered positional
                 cli_args.append(arg_string)
                 break
-            option_tuple = self._parse_optional(arg_string)
-            if option_tuple is None or option_tuple[0] is None:
+            option_tuple = self._classify_optional(arg_string)
+            if option_tuple is None:
                 # This argument is positional; skip further processing
                 cli_args.append(arg_string)
                 continue
@@ -391,9 +514,7 @@ class ArgumentParser(_argparse.ArgumentParser):
                 for n, arg in enumerate(arg_strings[i + 1:]):
                     if arg == '--' or arg in subcommands:
                         break
-                    option_tuple = self._parse_optional(arg)
-                    if option_tuple is not None and option_tuple[
-                        0] is not None:
+                    if self._classify_optional(arg) is not None:
                         break
                 args.extend(take(n))
             args_tuple = self.preprocess_option(
@@ -413,7 +534,7 @@ class ArgumentParser(_argparse.ArgumentParser):
     def _parse_environment(self, namespace):
         '''Create arguments for actions with associated environment vars.'''
         arg_strings = []
-        for action in self._actions:
+        for action in getattr(self, '_actions', []):
             # Ignore positionals
             if not action.option_strings:
                 continue
@@ -447,11 +568,30 @@ class ArgumentParser(_argparse.ArgumentParser):
         '''
         if not getattr(action, 'preprocess', False):
             return
-        values = self._get_values(action, arg_strings)
         if action.nargs in [None, _argparse.OPTIONAL] and len(
                 arg_strings) != 1:
             return
+        values = self._preprocess_value(action, arg_strings)
         return action(self, namespace, values, option_string)
+
+    def _preprocess_value(self, action, arg_strings):
+        '''Extract the single value `preprocess_option` passes to a
+        preprocessed action's `__call__`.
+
+        Minimal local stand-in for argparse's private `_get_values`,
+        scoped to this module's one call site above. Every action
+        that reaches here has `preprocess=True`, which in this module
+        is `ConfigFileAction` alone: its `nargs` is `None` (see
+        `ConfigFileAction.__init__`, which never passes `nargs=`), and
+        `preprocess_option`'s own guard, just above, only calls this
+        once `len(arg_strings) == 1` is already known. `ConfigFileAction`
+        never sets a `type=` converter, so the raw single path string
+        IS the value its `__call__` expects; no type/choices machinery
+        (which the private `_get_values` also handles, for shapes this
+        call site never produces) is needed.
+        '''
+        (arg_string,) = arg_strings
+        return arg_string
 
     def get_switch(self, action, value, option_string):
         '''Convert argument-less options when they have an argument.
@@ -499,10 +639,19 @@ class TrackingArgumentParser(ArgumentParser):
     This class is useful as a base class for debugging parsers.
     '''
 
-    def _parse_known_args(self, arg_strings, namespace):
+    def parse_known_args(self, args=None, namespace=None):
+        # Same public-seam move as `ArgumentParser.parse_known_args`
+        # above, applied here too: this subclass previously overrode
+        # the same private 2-arg `_parse_known_args`, which would have
+        # reintroduced Break A for `TrackingArgumentParser` and its
+        # subclass `DebugArgumentParser` even after the base class was
+        # fixed (since this override calls its OWN
+        # `super()._parse_known_args(...)`, which now resolves
+        # straight to stdlib's private method with `ArgumentParser`'s
+        # own override removed).
         self._setup_tracking()
-        return super(TrackingArgumentParser, self)._parse_known_args(
-            arg_strings, namespace)
+        return super(TrackingArgumentParser, self).parse_known_args(
+            args, namespace)
 
     def _setup_tracking(self):
         def __call__(action, parser, namespace, values, option_string=None,
@@ -517,7 +666,7 @@ class TrackingArgumentParser(ArgumentParser):
                              source)
             return result
 
-        for action in self._actions:
+        for action in getattr(self, '_actions', []):
             cls = action.__class__
             if getattr(cls, '_trackable', False):
                 continue
@@ -550,7 +699,33 @@ class DebugArgumentParser(TrackingArgumentParser):
 
 
 def _patch_argparse():
-    '''Patch argparse to include additional attributes on options.'''
+    '''Patch argparse to include additional attributes on options.
+
+    Kept as a global monkeypatch on `_argparse._ActionsContainer`
+    rather than moved to an `add_argument` override on the
+    `ArgumentParser` subclass above. `_ActionsContainer` is also the
+    base class of stdlib's `_ArgumentGroup` (returned by
+    `add_argument_group`) and `_MutuallyExclusiveGroup` (returned by
+    `add_mutually_exclusive_group`) -- neither of which is an instance
+    of, or routes through, this module's `ArgumentParser` subclass. A
+    subclass-only override would silently stop supporting `config=`
+    /`env_var=`/`inverse=` on any argument added via one of those
+    group objects, which is a REAL, exercised case in this codebase:
+    `volttron/platform/main.py` adds `--autostart` with
+    `inverse='--no-autostart'` on `parser.add_argument_group('agent
+    options')`'s returned group, not on the parser itself. Patching
+    the shared base class is the only way to cover the parser, every
+    subparser, every argument group, and every mutually-exclusive
+    group uniformly. The patched signature
+    (`_ActionsContainer.add_argument(self, *args, **kwargs)`) has not
+    changed between 3.10 and 3.13, so this stays a signature-stable
+    coupling per the Phase 2 remediation design, not a Break A/B-class
+    private-seam break.
+    '''
+    if getattr(_argparse._ActionsContainer.add_argument,
+               '_volttron_patched', False):
+        return
+
     argparse_add_argument = _argparse._ActionsContainer.add_argument
 
     def add_argument(*args, **kwargs):
@@ -563,6 +738,7 @@ def _patch_argparse():
         action.inverse = inverse
         return action
 
+    add_argument._volttron_patched = True
     _argparse._ActionsContainer.add_argument = add_argument
 
 

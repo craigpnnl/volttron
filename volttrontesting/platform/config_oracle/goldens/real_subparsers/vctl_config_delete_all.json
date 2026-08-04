@@ -1,0 +1,26 @@
+{
+  "case_id": "vctl_config_delete_all",
+  "error_message": null,
+  "exception_message": null,
+  "exception_type": null,
+  "exit_code": null,
+  "namespace": {
+    "command": "config",
+    "debug": false,
+    "delete_store": true,
+    "func": "<callable:delete_config_from_store>",
+    "identity": "myagent",
+    "json": false,
+    "log": null,
+    "log_config": null,
+    "msgdebug": null,
+    "name": null,
+    "store_commands": "delete",
+    "timeout": 60,
+    "verboseness": 30,
+    "vip_address": "ipc://@case-vip-address",
+    "volttron_home": "/case/volttron_home"
+  },
+  "stderr": "",
+  "stdout": ""
+}

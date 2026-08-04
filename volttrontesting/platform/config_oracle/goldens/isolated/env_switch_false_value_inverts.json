@@ -1,0 +1,12 @@
+{
+  "case_id": "env_switch_false_value_inverts",
+  "error_message": null,
+  "exception_message": null,
+  "exception_type": null,
+  "exit_code": null,
+  "namespace": {
+    "enable": false
+  },
+  "stderr": "",
+  "stdout": ""
+}

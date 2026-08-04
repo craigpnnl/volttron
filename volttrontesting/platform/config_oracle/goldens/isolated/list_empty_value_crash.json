@@ -1,0 +1,10 @@
+{
+  "case_id": "list_empty_value_crash",
+  "error_message": "usage: case-prog [-h] [--list LIST]\ncase-prog: error: --list: expected a non-empty list value",
+  "exception_message": null,
+  "exception_type": null,
+  "exit_code": 2,
+  "namespace": null,
+  "stderr": "usage: case-prog [-h] [--list LIST]\ncase-prog: error: --list: expected a non-empty list value\n",
+  "stdout": ""
+}

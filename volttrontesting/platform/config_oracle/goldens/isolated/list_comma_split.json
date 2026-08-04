@@ -1,0 +1,16 @@
+{
+  "case_id": "list_comma_split",
+  "error_message": null,
+  "exception_message": null,
+  "exception_type": null,
+  "exit_code": null,
+  "namespace": {
+    "list": [
+      "x",
+      "y",
+      "z"
+    ]
+  },
+  "stderr": "",
+  "stdout": ""
+}

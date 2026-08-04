@@ -1,0 +1,13 @@
+{
+  "case_id": "config_file_recursive_include",
+  "error_message": null,
+  "exception_message": null,
+  "exception_type": null,
+  "exit_code": null,
+  "namespace": {
+    "inner_opt": "inner-val",
+    "outer_opt": "outer-val"
+  },
+  "stderr": "",
+  "stdout": ""
+}

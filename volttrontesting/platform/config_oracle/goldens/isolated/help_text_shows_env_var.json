@@ -1,0 +1,10 @@
+{
+  "case_id": "help_text_shows_env_var",
+  "error_message": null,
+  "exception_message": null,
+  "exception_type": null,
+  "exit_code": 0,
+  "namespace": null,
+  "stderr": "",
+  "stdout": "usage: case-prog [-h] [--foo FOO]\n\noptions:\n  -h, --help  show this help message and exit\n  --foo FOO   a foo option (env var: CASE_FOO)\n"
+}

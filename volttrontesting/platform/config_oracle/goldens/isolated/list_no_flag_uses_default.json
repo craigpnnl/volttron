@@ -1,0 +1,16 @@
+{
+  "case_id": "list_no_flag_uses_default",
+  "error_message": null,
+  "exception_message": null,
+  "exception_type": null,
+  "exit_code": null,
+  "namespace": {
+    "list": [
+      "a",
+      "b",
+      "c"
+    ]
+  },
+  "stderr": "",
+  "stdout": ""
+}

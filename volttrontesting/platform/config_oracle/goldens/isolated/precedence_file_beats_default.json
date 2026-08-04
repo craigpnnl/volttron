@@ -1,0 +1,12 @@
+{
+  "case_id": "precedence_file_beats_default",
+  "error_message": null,
+  "exception_message": null,
+  "exception_type": null,
+  "exit_code": null,
+  "namespace": {
+    "key": "from_file"
+  },
+  "stderr": "",
+  "stdout": ""
+}

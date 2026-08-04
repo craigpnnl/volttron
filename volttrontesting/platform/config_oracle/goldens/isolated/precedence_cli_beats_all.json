@@ -1,0 +1,12 @@
+{
+  "case_id": "precedence_cli_beats_all",
+  "error_message": null,
+  "exception_message": null,
+  "exception_type": null,
+  "exit_code": null,
+  "namespace": {
+    "key": "from_cli"
+  },
+  "stderr": "",
+  "stdout": ""
+}

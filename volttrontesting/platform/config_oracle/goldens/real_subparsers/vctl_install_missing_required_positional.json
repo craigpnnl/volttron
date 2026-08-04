@@ -1,0 +1,10 @@
+{
+  "case_id": "vctl_install_missing_required_positional",
+  "error_message": "usage: vctl command [OPTIONS] ... install [-h] [-c FILE] [--debug] [-t SECS]\n                                          [--msgdebug MSGDEBUG]\n                                          [--vip-address ZMQADDR]\n                                          [--skip-requirements SKIP_REQUIREMENTS]\n                                          [--tag TAG]\n                                          [--vip-identity VIP_IDENTITY]\n                                          [--agent-config AGENT_CONFIG] [-f]\n                                          [--priority PRIORITY] [--start]\n                                          [--enable] [--csv] [--json]\n                                          [-st AGENT_START_TIME]\n                                          install_path\nvctl command [OPTIONS] ... install: error: the following arguments are required: install_path",
+  "exception_message": null,
+  "exception_type": null,
+  "exit_code": 2,
+  "namespace": null,
+  "stderr": "usage: vctl command [OPTIONS] ... install [-h] [-c FILE] [--debug] [-t SECS]\n                                          [--msgdebug MSGDEBUG]\n                                          [--vip-address ZMQADDR]\n                                          [--skip-requirements SKIP_REQUIREMENTS]\n                                          [--tag TAG]\n                                          [--vip-identity VIP_IDENTITY]\n                                          [--agent-config AGENT_CONFIG] [-f]\n                                          [--priority PRIORITY] [--start]\n                                          [--enable] [--csv] [--json]\n                                          [-st AGENT_START_TIME]\n                                          install_path\nvctl command [OPTIONS] ... install: error: the following arguments are required: install_path\n",
+  "stdout": ""
+}

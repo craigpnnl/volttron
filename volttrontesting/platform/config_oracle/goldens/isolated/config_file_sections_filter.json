@@ -1,0 +1,13 @@
+{
+  "case_id": "config_file_sections_filter",
+  "error_message": null,
+  "exception_message": null,
+  "exception_type": null,
+  "exit_code": null,
+  "namespace": {
+    "global_opt": null,
+    "scoped": "alpha-val"
+  },
+  "stderr": "",
+  "stdout": ""
+}

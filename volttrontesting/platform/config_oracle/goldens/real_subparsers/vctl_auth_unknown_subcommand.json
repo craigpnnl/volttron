@@ -1,0 +1,10 @@
+{
+  "case_id": "vctl_auth_unknown_subcommand",
+  "error_message": "usage: vctl command [OPTIONS] ... auth [-h] [-c FILE] [--debug] [-t SECS]\n                                       [--msgdebug MSGDEBUG]\n                                       [--vip-address ZMQADDR]\n                                       ...\nvctl command [OPTIONS] ... auth: error: argument : invalid choice: 'bogus-subcommand' (choose from 'add', 'add-group', 'add-known-host', 'add-role', 'keypair', 'list', 'list-groups', 'list-known-hosts', 'list-roles', 'publickey', 'remove', 'remove-group', 'remove-known-host', 'remove-role', 'serverkey', 'update', 'update-group', 'update-role', 'remote', 'rpc')",
+  "exception_message": null,
+  "exception_type": null,
+  "exit_code": 2,
+  "namespace": null,
+  "stderr": "usage: vctl command [OPTIONS] ... auth [-h] [-c FILE] [--debug] [-t SECS]\n                                       [--msgdebug MSGDEBUG]\n                                       [--vip-address ZMQADDR]\n                                       ...\nvctl command [OPTIONS] ... auth: error: argument : invalid choice: 'bogus-subcommand' (choose from 'add', 'add-group', 'add-known-host', 'add-role', 'keypair', 'list', 'list-groups', 'list-known-hosts', 'list-roles', 'publickey', 'remove', 'remove-group', 'remove-known-host', 'remove-role', 'serverkey', 'update', 'update-group', 'update-role', 'remote', 'rpc')\n",
+  "stdout": ""
+}

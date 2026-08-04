@@ -1,0 +1,12 @@
+{
+  "case_id": "add_const_single_v",
+  "error_message": null,
+  "exception_message": null,
+  "exception_type": null,
+  "exit_code": null,
+  "namespace": {
+    "verboseness": -10
+  },
+  "stderr": "",
+  "stdout": ""
+}
