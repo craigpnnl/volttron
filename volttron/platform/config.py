@@ -722,6 +722,10 @@ def _patch_argparse():
     coupling per the Phase 2 remediation design, not a Break A/B-class
     private-seam break.
     '''
+    if getattr(_argparse._ActionsContainer.add_argument,
+               '_volttron_patched', False):
+        return
+
     argparse_add_argument = _argparse._ActionsContainer.add_argument
 
     def add_argument(*args, **kwargs):
@@ -734,6 +738,7 @@ def _patch_argparse():
         action.inverse = inverse
         return action
 
+    add_argument._volttron_patched = True
     _argparse._ActionsContainer.add_argument = add_argument
 
 

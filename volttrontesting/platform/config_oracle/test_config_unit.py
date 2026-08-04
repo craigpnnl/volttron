@@ -407,3 +407,48 @@ def test_add_mutually_exclusive_group_supports_config_kwarg(config_module):
 
     ns = parser.parse_args(["--config", path])
     assert ns.greeting == "from_config_file"
+
+
+
+# ---------------------------------------------------------------------------
+# _patch_argparse idempotency: re-invoking the module-level monkeypatch
+# must not nest wrappers on the process-global
+# `argparse._ActionsContainer.add_argument`.
+# ---------------------------------------------------------------------------
+
+
+def test_patch_argparse_is_idempotent(config_module):
+    # `_patch_argparse()` runs once at `config.py` import time and wraps
+    # the process-global `_argparse._ActionsContainer.add_argument`.
+    # Without a guard, re-invoking it (any re-import of `config.py`,
+    # or a second `harness.load_config_module()` call in the same
+    # process) would wrap the ALREADY-wrapped function again, nesting
+    # wrappers unboundedly for the life of the process. This pins the
+    # guard: a second call must leave the bound function's IDENTITY
+    # unchanged, not merely "still callable".
+    add_argument_before = (
+        config_module._argparse._ActionsContainer.add_argument
+    )
+    assert getattr(add_argument_before, "_volttron_patched", False) is True
+
+    config_module._patch_argparse()
+
+    add_argument_after = (
+        config_module._argparse._ActionsContainer.add_argument
+    )
+    assert add_argument_after is add_argument_before
+
+    # The guard must not have broken the wrapper: config=/env_var=/
+    # inverse= still need to work after a double-patch.
+    parser = config_module.ArgumentParser()
+    parser.add_argument("-c", "--config", action="parse_config")
+    group = parser.add_argument_group("misc options")
+    group.add_argument("--greeting", config=True)
+
+    tmp = tempfile.mkdtemp(prefix="config_oracle_unit_idempotent_")
+    path = os.path.join(tmp, "idempotent.conf")
+    with open(path, "w") as fh:
+        fh.write("--greeting from_config_file\n")
+
+    ns = parser.parse_args(["--config", path])
+    assert ns.greeting == "from_config_file"
